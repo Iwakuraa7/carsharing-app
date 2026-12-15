@@ -1,8 +1,10 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Features.Admin.Users;
+using Carsharing.Application.Features.Billing;
 using Carsharing.Application.Features.Rentals;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using FluentValidation;
@@ -26,7 +28,8 @@ public record AdminRentalDto(
     int DurationSeconds,
     int? DistanceKm,
     long PriceTyiyn,
-    CancellationReason? CancellationReason)
+    CancellationReason? CancellationReason,
+    RentalPaymentDto Payment)
 {
     public static AdminRentalDto From(Rental r, Car car, User user, DateTime now)
     {
@@ -36,7 +39,7 @@ public record AdminRentalDto(
             car.Id, car.PlateNumber, $"{car.Make} {car.Model}",
             r.ReservedAt, r.InspectionStartedAt, r.EndedAt,
             dto.InspectionSeconds + dto.DrivingSeconds + dto.ParkingSeconds,
-            dto.DistanceKm, dto.PriceTyiyn, r.CancellationReason);
+            dto.DistanceKm, dto.PriceTyiyn, r.CancellationReason, dto.Payment);
     }
 }
 
@@ -45,6 +48,8 @@ public enum RentalFilter
     Active,
     Completed,
     Cancelled,
+    /// <summary>Ended, but the bank refused the money.</summary>
+    Unpaid,
     All
 }
 
@@ -71,6 +76,7 @@ public class GetRentalsHandler(IApplicationDbContext db, TimeProvider clock)
             RentalFilter.Active => query.Where(r => Rental.ActiveStatuses.Contains(r.Status)),
             RentalFilter.Completed => query.Where(r => r.Status == RentalStatus.Completed),
             RentalFilter.Cancelled => query.Where(r => r.Status == RentalStatus.Cancelled),
+            RentalFilter.Unpaid => query.Where(r => r.PaymentStatus == PaymentStatus.Unpaid),
             _ => query
         };
 
@@ -99,7 +105,7 @@ public class GetRentalsHandler(IApplicationDbContext db, TimeProvider clock)
 /// </summary>
 public record EndRentalByOperatorCommand(Guid RentalId) : IRequest<AdminRentalDto>;
 
-public class EndRentalByOperatorHandler(IApplicationDbContext db, ICarGateway gateway, RentalOperations ops)
+public class EndRentalByOperatorHandler(IApplicationDbContext db, ICarGateway gateway, RentalOperations ops, BillingService billing)
     : IRequestHandler<EndRentalByOperatorCommand, AdminRentalDto>
 {
     public async Task<AdminRentalDto> Handle(EndRentalByOperatorCommand request, CancellationToken ct)
@@ -123,6 +129,7 @@ public class EndRentalByOperatorHandler(IApplicationDbContext db, ICarGateway ga
             rental.Complete(car, ops.Now);
 
         await ops.SaveAsync("The rental changed while you were ending it. Refresh and try again.", ct);
+        await billing.TrySettleAsync(rental, ct);
 
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == rental.UserId, ct);
         return AdminRentalDto.From(rental, car, user, ops.Now);

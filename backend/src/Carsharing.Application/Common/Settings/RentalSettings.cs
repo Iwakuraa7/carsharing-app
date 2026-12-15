@@ -13,6 +13,11 @@ public class RentalSettings
     /// <summary>How close (metres) the customer must be to unlock the car. 0 turns the check off (development).</summary>
     public int MaxUnlockDistanceMeters { get; set; } = 300;
 
+    /// <summary>Blocked on the customer's card when booking; the trip is paid from it, the rest is released.</summary>
+    public decimal DepositSom { get; set; } = 300;
+
+    public long DepositTyiyn => (long)Math.Round(DepositSom * 100);
+
     /// <summary>Per-minute prices in som, by car class.</summary>
     public Dictionary<CarClass, ClassRates> Rates { get; set; } = new()
     {

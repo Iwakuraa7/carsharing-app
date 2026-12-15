@@ -58,6 +58,11 @@ export function RentalPanel({ rental, receivedAt, busy, error, onAction }: Renta
           <ThemedText type="small" themeColor="textSecondary">
             Walk to the car. When you are next to it, unlock it and check it before driving.
           </ThemedText>
+          {rental.payment.status === 'Held' && rental.payment.cardLabel && (
+            <ThemedText type="small" themeColor="textSecondary">
+              {`Deposit: ${formatSom(rental.payment.depositTyiyn)} held on ${rental.payment.cardLabel}.`}
+            </ThemedText>
+          )}
           {error && <Notice tone="danger" message={error} />}
           {button('inspect', 'Unlock and inspect')}
           {button('cancel', 'Cancel reservation', 'ghost')}

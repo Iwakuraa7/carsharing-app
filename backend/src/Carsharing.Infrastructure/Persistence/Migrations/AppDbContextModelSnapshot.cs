@@ -111,6 +111,110 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.ToTable("Cars");
                 });
 
+            modelBuilder.Entity("Carsharing.Domain.Payments.Payment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountTyiyn")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid?>("OperatorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("RefundOfId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RentalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("RentalId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Payments");
+                });
+
+            modelBuilder.Entity("Carsharing.Domain.Payments.PaymentCard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ExpMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ExpYear")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Last4")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
+                    b.Property<string>("ProviderToken")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PaymentCards");
+                });
+
             modelBuilder.Entity("Carsharing.Domain.Rentals.Rental", b =>
                 {
                     b.Property<Guid>("Id")
@@ -123,6 +227,13 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("CarId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("DepositHoldReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("DepositTyiyn")
+                        .HasColumnType("bigint");
 
                     b.Property<long>("DrivingRateTyiynPerMinute")
                         .HasColumnType("bigint");
@@ -151,14 +262,35 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("InspectionStartedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("PaidTyiyn")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ParkingRateTyiynPerMinute")
                         .HasColumnType("bigint");
 
                     b.Property<int>("ParkingSeconds")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("PaymentCardId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PaymentCardLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None");
+
                     b.Property<DateTime?>("PhaseStartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("RefundedTyiyn")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("ReservationExpiresAt")
                         .HasColumnType("timestamp with time zone");
@@ -190,6 +322,11 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_Rentals_CarId_Active")
                         .HasFilter("\"Status\" IN ('Reserved', 'Inspection', 'Driving', 'Parked')");
+
+                    b.HasIndex("PaymentCardId");
+
+                    b.HasIndex("PaymentStatus")
+                        .HasFilter("\"PaymentStatus\" IN ('Pending', 'Unpaid')");
 
                     b.HasIndex("ReservedAt");
 
@@ -385,6 +522,24 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.ToTable("Zones");
                 });
 
+            modelBuilder.Entity("Carsharing.Domain.Payments.Payment", b =>
+                {
+                    b.HasOne("Carsharing.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Carsharing.Domain.Payments.PaymentCard", b =>
+                {
+                    b.HasOne("Carsharing.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Carsharing.Domain.Rentals.Rental", b =>
                 {
                     b.HasOne("Carsharing.Domain.Cars.Car", null)
@@ -392,6 +547,11 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CarId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Carsharing.Domain.Payments.PaymentCard", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentCardId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Carsharing.Domain.Users.User", null)
                         .WithMany()

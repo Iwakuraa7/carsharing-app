@@ -41,7 +41,9 @@ carsharing/
 | `GET /api/cars?lat=&lng=&radius=`, `GET /api/cars/{id}`, `GET /api/zones` | signed-in user |
 | `GET /api/admin/cars?status=`, `GET /api/admin/cars/{id}`, `PUT …/service`, `POST …/commands/{Unlock,Lock,EnableEngine,DisableEngine}` | admin |
 | `POST /api/rentals`, `GET /api/rentals/active`, `GET /api/rentals`, `GET /api/rentals/{id}`, `POST …/{inspection,drive,park,finish,cancel}` | verified customer |
-| `GET /api/admin/rentals?filter=Active\|Completed\|Cancelled\|All`, `POST /api/admin/rentals/{id}/end` | admin |
+| `GET /api/admin/rentals?filter=Active\|Completed\|Cancelled\|Unpaid\|All`, `POST /api/admin/rentals/{id}/end`, `…/refund`, `…/charge` | admin |
+| `GET /api/me/billing`, `POST /api/me/cards`, `PUT /api/me/cards/{id}/default`, `DELETE /api/me/cards/{id}`, `POST /api/rentals/{id}/pay` | signed-in customer |
+| `GET /api/admin/payments?rentalId=&failedOnly=` | admin |
 
 ## Cars and the map (step 2)
 
@@ -83,11 +85,11 @@ Reserved ──► Inspection ──► Driving ⇄ Parked ──► Completed
   against the car's live position), and only if the car locks, i.e. all doors are closed.
 - **Prices** are per minute, billed per second, stored in tyiyn. They are set per car class in `Rentals:Rates`
   and copied onto the rental when the car is booked, so a price change never affects a running trip.
-  Charging a card is step 4; today the total is calculated and shown but not charged.
 - **Race safety:** car and rental `Status` columns are concurrency tokens, and partial unique indexes allow
   only one active rental per car and per customer. When two people book the same car at the same moment,
   one gets it and the other gets "Someone else has just booked this car".
-- **Background jobs:** `ReservationExpiryService` frees expired bookings every 15 s.
+- **Background jobs:** `ReservationExpiryService` frees expired bookings every 15 s (and, since step 4,
+  finishes payments that couldn't be taken at once).
 - **Simulator:** while a car's engine is on, `SimulatedCarGateway` drives it around central Bishkek at ~30 km/h,
   using fuel and adding to the odometer, so trips show up moving on the maps.
 - **Mobile:** Book from the car card, then one panel walks the customer through unlock → drive ⇄ park → end,
@@ -95,6 +97,42 @@ Reserved ──► Inspection ──► Driving ⇄ Parked ──► Completed
   ends it, the app says so.
 - **Admin:** the Rentals page lists active rentals (refreshing every 5 s) and history; an operator can end
   a stuck rental (no zone check). The Fleet car panel shows who is using a car.
+
+## Payments (step 4)
+
+```
+Book ──► 300 som deposit held on the main card
+End  ──► price taken from the deposit, the rest of the hold released
+         price above the deposit ──► charged to the card separately
+         bank refuses ──► "Unpaid": the trip ends anyway, but the customer can't book until they pay
+Free ending (expired / cancelled in time) ──► deposit released, nothing taken
+```
+
+- **Cards:** the customer adds a card in Account → Payment. The number and CVC go to the payment provider,
+  which returns a token; we store only the token, brand, last 4 digits and expiry. Up to 5 cards, one is the
+  main card. A card paying for the current trip can't be removed. Removed cards are kept for the ledger.
+- **Ledger:** every call to the provider (hold, release, capture, charge, refund), successful or refused,
+  is a row in `Payments`, never changed afterwards. Operators see it on the admin Payments page.
+- **Safety:** the rental's new state is saved before money moves. If the bank times out or the API restarts
+  mid-way, the rental stays `Pending` and the background job finishes it. Money calls carry idempotency keys
+  (`{rentalId}:capture`, …) so a retry never charges twice, and `PaymentStatus` is a concurrency token so
+  only one settlement wins. If two people book the same car, the loser's deposit is released at once.
+- **Operators** can refund all or part of a paid trip (with a reason) and retry the card for an unpaid one.
+- **Deposit:** `Rentals:DepositSom` (300). Errors that need the customer to act come back as
+  `402 Payment Required` with a `code` (`no_card`, `card_expired`, `card_declined`, `unpaid_trip`), so the
+  app can send them to the right screen.
+- **No real money:** `FakePaymentProvider` stands in for a bank. Test cards (any future expiry, any CVC):
+
+  | Card | What happens |
+  | --- | --- |
+  | 4242 4242 4242 4242, 5555 5555 5555 4444, 9417 0000 0000 0008 | always works (Visa, Mastercard, Elcart) |
+  | 4000 0000 0000 0002 | declined when added |
+  | 4000 0000 0000 9995 | added, but has no money: the booking deposit is refused |
+  | 4000 0000 0000 0341 | added and the deposit works, but taking the money at the end fails (try debts) |
+
+  A real acquirer (a Kyrgyz bank or a processor with Elcart support) plugs in as another `IPaymentProvider`.
+  In production the app should send the card straight to the provider's SDK, so the number never passes
+  through our API at all.
 
 ## Hardware-free by design
 
@@ -143,7 +181,7 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 1. ✅ Auth (phone + SMS code), profile, document upload, admin verification
 2. ✅ Cars, zones, map of available cars, admin fleet map
 3. ✅ Rental state machine: reserve → inspection → driving ⇄ parked → completed
-4. Pricing and billing (fake payments)
+4. ✅ Pricing and billing (fake payments)
 5. Real-time updates (SignalR), push notifications
 6. Admin panel: rentals, customers, reports
 7. Fines, damage reports, trip history

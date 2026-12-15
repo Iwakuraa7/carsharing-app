@@ -17,3 +17,9 @@ public class TooManyRequestsException(string message, TimeSpan retryAfter) : Exc
 {
     public TimeSpan RetryAfter { get; } = retryAfter;
 }
+
+/// <summary>402: a card is needed, was declined, or an earlier trip is unpaid. <see cref="Code"/> tells the app what to show.</summary>
+public class PaymentRequiredException(string message, string code) : Exception(message)
+{
+    public string Code { get; } = code;
+}

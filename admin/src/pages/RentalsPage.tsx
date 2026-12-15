@@ -2,8 +2,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
-import { endRental, getRentals } from '../api/endpoints'
-import { CANCELLATION_LABELS, RENTAL_STATUS_LABELS, type AdminRental, type RentalFilter } from '../api/types'
+import { endRental, getRentals, refundRental, retryRentalCharge } from '../api/endpoints'
+import {
+  CANCELLATION_LABELS,
+  PAYMENT_STATUS_LABELS,
+  RENTAL_STATUS_LABELS,
+  type AdminRental,
+  type RentalFilter,
+} from '../api/types'
 import { formatDateTime, formatDuration, formatPhone, formatSom } from '../format'
 
 const PAGE_SIZE = 25
@@ -11,10 +17,14 @@ const FILTERS: { value: RentalFilter; label: string }[] = [
   { value: 'Active', label: 'Active now' },
   { value: 'Completed', label: 'Completed' },
   { value: 'Cancelled', label: 'Cancelled' },
+  { value: 'Unpaid', label: 'Unpaid' },
   { value: 'All', label: 'All' },
 ]
 
-/** Rentals: what's happening right now, and the history. Operators can end a stuck rental. */
+/**
+ * Rentals: what's happening right now, and the history. Operators can end a stuck rental,
+ * refund a paid one, and try the card again for an unpaid one.
+ */
 export function RentalsPage() {
   const [params, setParams] = useSearchParams()
   const filter = (params.get('filter') ?? 'Active') as RentalFilter
@@ -35,6 +45,31 @@ export function RentalsPage() {
       queryClient.invalidateQueries({ queryKey: ['fleet'] })
     },
   })
+
+  const refreshAfterPayment = () => {
+    queryClient.invalidateQueries({ queryKey: ['rentals'] })
+    queryClient.invalidateQueries({ queryKey: ['payments'] })
+  }
+  const refund = useMutation({
+    mutationFn: (args: { id: string; amountTyiyn: number; reason: string }) =>
+      refundRental(args.id, args.amountTyiyn, args.reason),
+    onSettled: refreshAfterPayment,
+  })
+  const retry = useMutation({ mutationFn: retryRentalCharge, onSettled: refreshAfterPayment })
+
+  const onRefund = (rental: AdminRental) => {
+    const refundable = rental.payment.paidTyiyn - rental.payment.refundedTyiyn
+    const amount = window.prompt(
+      `${formatPhone(rental.userPhone)} · ${rental.carPlate}\n\nHow many som to refund? (up to ${formatSom(refundable)})`,
+      String(refundable / 100),
+    )
+    if (amount === null) return
+    const amountTyiyn = Math.round(Number(amount.replace(',', '.')) * 100)
+    if (!Number.isFinite(amountTyiyn) || amountTyiyn <= 0) return
+    const reason = window.prompt('Why is the money returned? (the customer may see this)')
+    if (!reason?.trim()) return
+    refund.mutate({ id: rental.id, amountTyiyn, reason })
+  }
 
   const onEnd = (rental: AdminRental) => {
     const what = rental.status === 'Reserved' || rental.status === 'Inspection' ? 'cancel this booking' : 'end this trip'
@@ -76,6 +111,8 @@ export function RentalsPage() {
 
       {rentals.error && <p className="notice danger">{errorMessage(rentals.error)}</p>}
       {end.error && <p className="notice danger">{errorMessage(end.error)}</p>}
+      {refund.error && <p className="notice danger">{errorMessage(refund.error)}</p>}
+      {retry.error && <p className="notice danger">{errorMessage(retry.error)}</p>}
 
       <div className="card flush">
         <table>
@@ -88,7 +125,8 @@ export function RentalsPage() {
               <th>Time</th>
               <th>Distance</th>
               <th>{active ? 'So far' : 'Price'}</th>
-              {active && <th />}
+              <th>Payment</th>
+              <th />
             </tr>
           </thead>
           <tbody>
@@ -112,28 +150,52 @@ export function RentalsPage() {
                 <td>{r.inspectionStartedAt ? formatDuration(r.durationSeconds) : '—'}</td>
                 <td>{r.distanceKm !== null ? `${r.distanceKm} km` : '—'}</td>
                 <td>{formatSom(r.priceTyiyn)}</td>
-                {active && (
-                  <td>
+                <td>
+                  {r.payment.status !== 'None' && (
+                    <Link to={`/payments?rental=${r.id}`} title="Show the payments of this rental">
+                      <span className={`badge payment-${r.payment.status}`}>{PAYMENT_STATUS_LABELS[r.payment.status]}</span>
+                    </Link>
+                  )}
+                  <div className="muted small">{paymentDetails(r)}</div>
+                </td>
+                <td>
+                  {active ? (
                     <button
                       className="btn danger"
                       disabled={end.isPending && end.variables === r.id}
                       onClick={() => onEnd(r)}>
                       End
                     </button>
-                  </td>
-                )}
+                  ) : r.payment.status === 'Unpaid' ? (
+                    <button
+                      className="btn"
+                      disabled={retry.isPending && retry.variables === r.id}
+                      onClick={() => retry.mutate(r.id)}>
+                      Charge again
+                    </button>
+                  ) : (
+                    r.payment.paidTyiyn > r.payment.refundedTyiyn && (
+                      <button
+                        className="btn"
+                        disabled={refund.isPending && refund.variables?.id === r.id}
+                        onClick={() => onRefund(r)}>
+                        Refund
+                      </button>
+                    )
+                  )}
+                </td>
               </tr>
             ))}
             {rentals.data?.items.length === 0 && (
               <tr>
-                <td colSpan={active ? 8 : 7} className="empty">
+                <td colSpan={9} className="empty">
                   {active ? 'No rentals right now.' : 'No rentals yet.'}
                 </td>
               </tr>
             )}
             {rentals.isPending && (
               <tr>
-                <td colSpan={8} className="empty">
+                <td colSpan={9} className="empty">
                   Loading…
                 </td>
               </tr>
@@ -157,4 +219,15 @@ export function RentalsPage() {
       )}
     </div>
   )
+}
+
+/** "Visa •• 4242 · refunded 50 som" / "owes 120 som" */
+function paymentDetails(r: AdminRental): string {
+  const p = r.payment
+  const parts: string[] = []
+  if (p.cardLabel) parts.push(p.cardLabel)
+  if (p.status === 'Held') parts.push(`${formatSom(p.depositTyiyn)} held`)
+  if (p.status === 'Unpaid') parts.push(`owes ${formatSom(p.amountDueTyiyn)}`)
+  if (p.refundedTyiyn > 0) parts.push(`refunded ${formatSom(p.refundedTyiyn)}`)
+  return parts.join(' · ')
 }

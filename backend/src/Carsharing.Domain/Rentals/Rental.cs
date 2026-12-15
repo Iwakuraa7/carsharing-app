@@ -1,5 +1,6 @@
 using Carsharing.Domain.Cars;
 using Carsharing.Domain.Common;
+using Carsharing.Domain.Payments;
 using NetTopologySuite.Geometries;
 
 namespace Carsharing.Domain.Rentals;
@@ -53,6 +54,25 @@ public class Rental
 
     public CancellationReason? CancellationReason { get; set; }
 
+    // ---- Billing ----
+
+    public Guid? PaymentCardId { get; set; }
+
+    /// <summary>The card as shown on receipts ("Visa •• 4242"), copied when booking.</summary>
+    public string? PaymentCardLabel { get; set; }
+    public string? DepositHoldReference { get; set; }
+    public long DepositTyiyn { get; set; }
+    public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.None;
+
+    /// <summary>Taken from the card so far (captures and charges), before refunds.</summary>
+    public long PaidTyiyn { get; set; }
+    public long RefundedTyiyn { get; set; }
+
+    /// <summary>What the customer still owes for this rental.</summary>
+    public long AmountDueTyiyn => PaymentStatus == PaymentStatus.Unpaid ? Math.Max(0, TotalPriceTyiyn - PaidTyiyn) : 0;
+
+    public long RefundableTyiyn => PaidTyiyn - RefundedTyiyn;
+
     public bool IsActive => Status is RentalStatus.Reserved or RentalStatus.Inspection
         or RentalStatus.Driving or RentalStatus.Parked;
 
@@ -60,7 +80,7 @@ public class Rental
         [RentalStatus.Reserved, RentalStatus.Inspection, RentalStatus.Driving, RentalStatus.Parked];
 
     /// <summary>Books a free car for <paramref name="tariff"/>.FreeReservationMinutes.</summary>
-    public static Rental Reserve(Guid userId, Car car, Tariff tariff, DateTime now)
+    public static Rental Reserve(Guid userId, Car car, Tariff tariff, DateTime now, Guid? id = null)
     {
         if (car.Status != CarStatus.Available)
             throw new DomainException("This car is no longer available.");
@@ -68,7 +88,7 @@ public class Rental
         car.Status = CarStatus.Reserved;
         return new Rental
         {
-            Id = Guid.NewGuid(),
+            Id = id ?? Guid.NewGuid(),
             UserId = userId,
             CarId = car.Id,
             Status = RentalStatus.Reserved,
@@ -141,6 +161,43 @@ public class Rental
 
     public bool IsReservationExpired(DateTime now) => Status == RentalStatus.Reserved && now >= ReservationExpiresAt;
 
+    // ---- Billing ----
+
+    /// <summary>Records the deposit blocked on the customer's card when booking.</summary>
+    public void AttachDeposit(Guid cardId, string cardLabel, string holdReference, long amountTyiyn)
+    {
+        PaymentCardId = cardId;
+        PaymentCardLabel = cardLabel;
+        DepositHoldReference = holdReference;
+        DepositTyiyn = amountTyiyn;
+        PaymentStatus = PaymentStatus.Held;
+    }
+
+    /// <summary>Money was taken from the card for this rental.</summary>
+    public void RecordPayment(long amountTyiyn)
+    {
+        if (amountTyiyn <= 0) throw new DomainException("A payment must be positive.");
+        PaidTyiyn += amountTyiyn;
+    }
+
+    /// <summary>Called once the provider has answered: either everything is paid, or the rest is a debt.</summary>
+    public void FinishSettlement()
+    {
+        if (PaymentStatus is not (PaymentStatus.Pending or PaymentStatus.Unpaid))
+            throw new DomainException("This rental isn't waiting for payment.");
+
+        PaymentStatus = TotalPriceTyiyn == 0 ? PaymentStatus.NothingDue
+            : PaidTyiyn >= TotalPriceTyiyn ? PaymentStatus.Paid
+            : PaymentStatus.Unpaid;
+    }
+
+    public void RecordRefund(long amountTyiyn)
+    {
+        if (amountTyiyn <= 0 || amountTyiyn > RefundableTyiyn)
+            throw new DomainException("The refund is larger than what was paid.");
+        RefundedTyiyn += amountTyiyn;
+    }
+
     // ---- Metering ----
 
     public int InspectionSecondsAt(DateTime now) => InspectionSeconds + Current(RentalStatus.Inspection, now);
@@ -172,6 +229,7 @@ public class Rental
             EndLocation = car.Location.Copy() as Point;
         }
         if (car.Status is CarStatus.Reserved or CarStatus.InRental) car.Status = CarStatus.Available;
+        if (PaymentStatus == PaymentStatus.Held) PaymentStatus = PaymentStatus.Pending; // the price is known now
     }
 
     private void ClosePhase(DateTime now)

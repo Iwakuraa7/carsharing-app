@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { signOut } from '@/api/auth';
 import { useSession } from '@/auth/session';
+import { PaymentSection } from '@/components/payment-section';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
@@ -21,6 +22,7 @@ export default function AccountScreen() {
         <Row label="Date of birth" value={isoToDisplayDate(user.dateOfBirth) || '—'} />
         <Row label="Status" value="Verified driver" />
       </View>
+      <PaymentSection />
       <View style={{ paddingBottom: BottomTabInset }}>
         <Button variant="secondary" title="Sign out" onPress={signOut} />
       </View>

@@ -2,6 +2,7 @@ import { clearSession, getSession, setSession } from '../auth/session'
 import { api, request } from './client'
 import type {
   AdminCar,
+  AdminPayment,
   AdminRental,
   AdminUserDetails,
   AdminUserListItem,
@@ -73,3 +74,17 @@ export function getRentals(filter: RentalFilter, page: number, pageSize: number)
 }
 
 export const endRental = (id: string) => api<AdminRental>(`/api/admin/rentals/${id}/end`, { method: 'POST' })
+export const refundRental = (id: string, amountTyiyn: number, reason: string) =>
+  api<AdminRental>(`/api/admin/rentals/${id}/refund`, { method: 'POST', body: { amountTyiyn, reason } })
+
+export const retryRentalCharge = (id: string) => api<AdminRental>(`/api/admin/rentals/${id}/charge`, { method: 'POST' })
+
+export function getPayments(options: { rentalId?: string; failedOnly?: boolean; page: number; pageSize: number }) {
+  const query = new URLSearchParams({
+    page: String(options.page),
+    pageSize: String(options.pageSize),
+    failedOnly: String(options.failedOnly ?? false),
+  })
+  if (options.rentalId) query.set('rentalId', options.rentalId)
+  return api<PagedResult<AdminPayment>>(`/api/admin/payments?${query}`)
+}

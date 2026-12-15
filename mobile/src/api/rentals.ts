@@ -3,6 +3,18 @@ import { api } from './client';
 
 export type RentalStatus = 'Reserved' | 'Inspection' | 'Driving' | 'Parked' | 'Completed' | 'Cancelled';
 export type CancellationReason = 'ByCustomer' | 'ReservationExpired' | 'ByOperator';
+export type PaymentStatus = 'None' | 'Held' | 'Pending' | 'Paid' | 'Unpaid' | 'NothingDue';
+
+/** Where the rental's money stands: the deposit while it runs, then what was taken or is still owed. */
+export interface RentalPayment {
+  status: PaymentStatus;
+  /** "Visa •• 4242" */
+  cardLabel: string | null;
+  depositTyiyn: number;
+  paidTyiyn: number;
+  refundedTyiyn: number;
+  amountDueTyiyn: number;
+}
 
 export interface RentalCar {
   id: string;
@@ -40,6 +52,7 @@ export interface Rental {
   priceTyiyn: number;
   distanceKm: number | null;
   cancellationReason: CancellationReason | null;
+  payment: RentalPayment;
   serverTime: string;
 }
 

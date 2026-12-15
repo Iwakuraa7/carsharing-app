@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BILLING_KEY, cardLabel, getBilling } from '@/api/billing';
 import { getNearbyCars, getZones, MAX_RADIUS_METERS, type Car } from '@/api/cars';
-import { errorMessage } from '@/api/client';
+import { ApiError, errorMessage } from '@/api/client';
 import {
   ACTIVE_STATUSES,
   cancelRental,
@@ -18,7 +20,7 @@ import {
   type Rental,
   type RentalCar,
 } from '@/api/rentals';
-import { CarCard } from '@/components/car-card';
+import { CarCard, type CarCardPayment } from '@/components/car-card';
 import { CarMap, type CarMapHandle } from '@/components/car-map';
 import { RentalPanel, type RentalAction } from '@/components/rental-panel';
 import { RentalSummary } from '@/components/rental-summary';
@@ -44,6 +46,7 @@ export default function MapScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const map = useRef<CarMapHandle>(null);
   const location = useUserLocation();
   const userPosition = location.status === 'ready' ? location.position : null;
@@ -74,7 +77,8 @@ export default function MapScreen() {
     getRental(id)
       .then(setSummary)
       .catch(() => {});
-  }, [rental, active.data]);
+    queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+  }, [rental, active.data, queryClient]);
 
   // Show the rented car when a rental appears (also after reopening the app mid-trip).
   const flewToRental = useRef<string | null>(null);
@@ -88,6 +92,18 @@ export default function MapScreen() {
   // ---- Free cars around the visible area (not needed during a rental) ----
 
   const zones = useQuery({ queryKey: ['zones'], queryFn: getZones, staleTime: 60 * 60_000 });
+
+  // The main card and any unpaid trip decide what the car card's button does.
+  const billing = useQuery({ queryKey: BILLING_KEY, queryFn: getBilling, staleTime: 30_000 });
+  const mainCard = billing.data?.cards.find((card) => card.isDefault) ?? billing.data?.cards[0];
+  const carCardPayment: CarCardPayment | null = billing.data
+    ? {
+        card: mainCard ? cardLabel(mainCard) : null,
+        depositTyiyn: billing.data.depositTyiyn,
+        amountDueTyiyn: billing.data.amountDueTyiyn,
+      }
+    : null;
+  const openPayment = () => router.navigate('/account');
   const cars = useQuery({
     queryKey: ['cars', area.center[0], area.center[1], area.radius],
     queryFn: () => getNearbyCars(area.center[1], area.center[0], area.radius),
@@ -125,7 +141,10 @@ export default function MapScreen() {
       setSelectedCarId(null);
       setRentalError(null);
     },
-    onError: () => queryClient.invalidateQueries({ queryKey: ['cars'] }), // the car may be gone
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ['cars'] }); // the car may be gone
+      if (error instanceof ApiError && error.status === 402) queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+    },
   });
 
   const selectCar = (id: string | null) => {
@@ -172,6 +191,7 @@ export default function MapScreen() {
         queryClient.setQueryData(ACTIVE_RENTAL_KEY, null);
         setSummary(updated);
         queryClient.invalidateQueries({ queryKey: ['cars'] });
+        queryClient.invalidateQueries({ queryKey: BILLING_KEY });
       }
     } catch (error) {
       setRentalError(errorMessage(error));
@@ -229,7 +249,14 @@ export default function MapScreen() {
         )}
 
         {summary ? (
-          <RentalSummary rental={summary} onClose={() => setSummary(null)} />
+          <RentalSummary
+            rental={summary}
+            onOpenPayment={() => {
+              setSummary(null);
+              openPayment();
+            }}
+            onClose={() => setSummary(null)}
+          />
         ) : rental ? (
           <RentalPanel
             rental={rental}
@@ -245,7 +272,9 @@ export default function MapScreen() {
               distance={userPosition ? distanceMeters(userPosition, [selectedCar.longitude, selectedCar.latitude]) : null}
               booking={reserve.isPending}
               error={reserve.isError ? errorMessage(reserve.error) : null}
+              payment={carCardPayment}
               onBook={() => reserve.mutate(selectedCar.id)}
+              onOpenPayment={openPayment}
               onClose={() => selectCar(null)}
             />
           )

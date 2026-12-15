@@ -5,6 +5,7 @@ import { signOut } from './api/endpoints'
 import { useSession } from './auth/session'
 import { formatPhone } from './format'
 import { LoginPage } from './pages/LoginPage'
+import { PaymentsPage } from './pages/PaymentsPage'
 import { RentalsPage } from './pages/RentalsPage'
 import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
@@ -41,6 +42,7 @@ export default function App() {
         <nav>
           <NavLink to="/fleet">Fleet</NavLink>
           <NavLink to="/rentals">Rentals</NavLink>
+          <NavLink to="/payments">Payments</NavLink>
           <NavLink to="/users">Verification</NavLink>
         </nav>
         <span className="spacer" />
@@ -60,6 +62,7 @@ export default function App() {
             }
           />
           <Route path="/rentals" element={<RentalsPage />} />
+          <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/users/:id" element={<UserDetailPage />} />
           <Route path="*" element={<Navigate to="/fleet" replace />} />

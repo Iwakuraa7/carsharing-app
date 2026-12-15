@@ -1,14 +1,18 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
+using Carsharing.Application.Features.Billing;
 using Carsharing.Application.Features.Rentals;
 using Carsharing.Domain.Cars;
 using Carsharing.Domain.Common;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Carsharing.Domain.Zones;
 using Carsharing.Infrastructure.Fleet;
+using Carsharing.Infrastructure.Payments;
 using Carsharing.Infrastructure.Telematics;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
@@ -129,8 +133,9 @@ public class RentalDomainTests
 }
 
 /// <summary>The rental commands end to end: database (in memory), car simulator, zones, clock.</summary>
-public class RentalFlowTests
+public partial class RentalFlowTests
 {
+    private IPaymentProvider Payments = new FakePaymentProvider();
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero));
     private readonly SimulatedCarGateway _gateway;
     private readonly string _dbName = Guid.NewGuid().ToString();
@@ -146,6 +151,7 @@ public class RentalFlowTests
         _gateway = new SimulatedCarGateway(_clock);
         using var db = NewDb();
         db.Users.Add(Approved(_customer, "+996555000001"));
+        db.PaymentCards.Add(Card(_customer));
         db.Zones.AddRange(DemoFleet.Zones());
         db.Cars.Add(new Car
         {
@@ -162,7 +168,17 @@ public class RentalFlowTests
         Id = id, PhoneNumber = phone, VerificationStatus = VerificationStatus.Approved, CreatedAt = DateTime.UtcNow
     };
 
+    /// <summary>A card on the fake bank; <paramref name="behaviour"/> is ok, nofunds or failcapture.</summary>
+    internal static PaymentCard Card(Guid userId, string behaviour = "ok", string last4 = "4242") => new()
+    {
+        Id = Guid.NewGuid(), UserId = userId, ProviderToken = $"fake_tok_{behaviour}_{Guid.NewGuid():N}",
+        Brand = "Visa", Last4 = last4, ExpMonth = 12, ExpYear = 2030, IsDefault = true, CreatedAt = DateTime.UtcNow
+    };
+
     private TestDbContext NewDb() => TestDbContext.Create(_dbName);
+
+    private BillingService Billing(TestDbContext db) =>
+        new(db, Payments, _clock, Settings, NullLogger<BillingService>.Instance);
 
     private RentalOperations Ops(TestDbContext db) => new(db, _gateway, _clock);
 
@@ -171,7 +187,7 @@ public class RentalFlowTests
     private async Task<RentalDto> Reserve(Guid? userId = null)
     {
         await using var db = NewDb();
-        return await new ReserveCarHandler(db, new FixedUser(userId ?? _customer), Ops(db), Settings)
+        return await new ReserveCarHandler(db, new FixedUser(userId ?? _customer), Ops(db), Billing(db), Settings)
             .Handle(new ReserveCarCommand(_carId), default);
     }
 
@@ -185,8 +201,8 @@ public class RentalFlowTests
             StartInspectionCommand c => await new StartInspectionHandler(user, ops, Settings).Handle(c, default),
             DriveCommand c => await new DriveHandler(user, ops).Handle(c, default),
             ParkCommand c => await new ParkHandler(user, ops).Handle(c, default),
-            FinishRentalCommand c => await new FinishRentalHandler(user, ops).Handle(c, default),
-            CancelRentalCommand c => await new CancelRentalHandler(user, ops).Handle(c, default),
+            FinishRentalCommand c => await new FinishRentalHandler(user, ops, Billing(db)).Handle(c, default),
+            CancelRentalCommand c => await new CancelRentalHandler(user, ops, Billing(db)).Handle(c, default),
             _ => throw new ArgumentException("Unknown command")
         };
     }
@@ -311,6 +327,7 @@ public class RentalFlowTests
         await using (var setup = NewDb())
         {
             setup.Users.Add(Approved(second, "+996555000002"));
+            setup.PaymentCards.Add(Card(second));
             setup.SaveChanges();
         }
 
@@ -322,7 +339,7 @@ public class RentalFlowTests
         await Reserve();
 
         var error = await Assert.ThrowsAsync<ConflictException>(() =>
-            new ReserveCarHandler(secondDb, new FixedUser(second), Ops(secondDb), Settings)
+            new ReserveCarHandler(secondDb, new FixedUser(second), Ops(secondDb), Billing(secondDb), Settings)
                 .Handle(new ReserveCarCommand(_carId), default));
         Assert.Contains("Someone else", error.Message);
 
@@ -340,11 +357,11 @@ public class RentalFlowTests
         _clock.Advance(TimeSpan.FromMinutes(14));
 
         await using (var db = NewDb())
-            Assert.Equal(0, await new ExpireReservationsHandler(db, Ops(db)).Handle(new(), default));
+            Assert.Equal(0, await new ExpireReservationsHandler(db, Ops(db), Billing(db)).Handle(new(), default));
 
         _clock.Advance(TimeSpan.FromMinutes(1));
         await using (var db = NewDb())
-            Assert.Equal(1, await new ExpireReservationsHandler(db, Ops(db)).Handle(new(), default));
+            Assert.Equal(1, await new ExpireReservationsHandler(db, Ops(db), Billing(db)).Handle(new(), default));
 
         await using var check = NewDb();
         var expired = check.Rentals.Single(r => r.Id == rental.Id);

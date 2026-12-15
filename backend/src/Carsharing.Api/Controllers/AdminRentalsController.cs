@@ -1,3 +1,4 @@
+using Carsharing.Application.Features.Admin.Payments;
 using Carsharing.Application.Features.Admin.Rentals;
 using Carsharing.Application.Features.Admin.Users;
 using Carsharing.Domain.Users;
@@ -24,4 +25,16 @@ public class AdminRentalsController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/end")]
     public Task<AdminRentalDto> End(Guid id, CancellationToken ct) =>
         sender.Send(new EndRentalByOperatorCommand(id), ct);
+
+    public record RefundRequest(long AmountTyiyn, string Reason);
+
+    /// <summary>Return money for a paid rental (all or part of it).</summary>
+    [HttpPost("{id:guid}/refund")]
+    public Task<AdminRentalDto> Refund(Guid id, RefundRequest body, CancellationToken ct) =>
+        sender.Send(new RefundRentalCommand(id, body.AmountTyiyn, body.Reason), ct);
+
+    /// <summary>Try the customer's card again for an unpaid rental.</summary>
+    [HttpPost("{id:guid}/charge")]
+    public Task<AdminRentalDto> RetryCharge(Guid id, CancellationToken ct) =>
+        sender.Send(new RetryRentalChargeCommand(id), ct);
 }

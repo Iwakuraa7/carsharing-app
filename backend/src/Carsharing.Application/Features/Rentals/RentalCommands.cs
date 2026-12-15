@@ -2,6 +2,7 @@ using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
+using Carsharing.Application.Features.Billing;
 using Carsharing.Domain.Cars;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -20,6 +21,7 @@ public class ReserveCarHandler(
     IApplicationDbContext db,
     ICurrentUser currentUser,
     RentalOperations ops,
+    BillingService billing,
     IOptions<RentalSettings> settings) : IRequestHandler<ReserveCarCommand, RentalDto>
 {
     public async Task<RentalDto> Handle(ReserveCarCommand request, CancellationToken ct)
@@ -32,17 +34,31 @@ public class ReserveCarHandler(
 
         if (await db.Rentals.AnyAsync(r => r.UserId == userId && Rental.ActiveStatuses.Contains(r.Status), ct))
             throw new ConflictException("You already have an active rental.");
+        await billing.EnsureNoDebtAsync(userId, ct);
 
         var car = await ops.LoadCarAsync(request.CarId, ct);
         if (car.Status != CarStatus.Available)
             throw new ConflictException("This car is no longer available.");
 
+        // Block the deposit before touching the car, so a declined card changes nothing.
+        var rentalId = Guid.NewGuid();
+        var (card, hold, deposit) = await billing.PlaceDepositAsync(userId, rentalId, ct);
+
         var now = ops.Now;
-        var rental = Rental.Reserve(userId, car, settings.Value.TariffFor(car.Class), now);
+        var rental = Rental.Reserve(userId, car, settings.Value.TariffFor(car.Class), now, rentalId);
+        rental.AttachDeposit(card.Id, card.Label, hold, deposit);
         db.Rentals.Add(rental);
 
         // Two people may tap "Book" on the same car at once: the car's row version lets only one win.
-        await ops.SaveAsync("Someone else has just booked this car.", ct);
+        try
+        {
+            await ops.SaveAsync("Someone else has just booked this car.", ct);
+        }
+        catch (ConflictException)
+        {
+            await billing.ReleaseUnusedDepositAsync(userId, card.Id, hold, deposit);
+            throw;
+        }
         return RentalDto.From(rental, car, now);
     }
 }
@@ -145,7 +161,8 @@ public class ParkHandler(ICurrentUser currentUser, RentalOperations ops) : IRequ
 
 public record FinishRentalCommand(Guid RentalId) : IRequest<RentalDto>;
 
-public class FinishRentalHandler(ICurrentUser currentUser, RentalOperations ops) : IRequestHandler<FinishRentalCommand, RentalDto>
+public class FinishRentalHandler(ICurrentUser currentUser, RentalOperations ops, BillingService billing)
+    : IRequestHandler<FinishRentalCommand, RentalDto>
 {
     public async Task<RentalDto> Handle(FinishRentalCommand request, CancellationToken ct)
     {
@@ -162,6 +179,7 @@ public class FinishRentalHandler(ICurrentUser currentUser, RentalOperations ops)
         rental.Complete(car, ops.Now);
         await ops.RefreshAsync(car, ct);
         await ops.SaveAsync("The rental was changed by someone else. Refresh and try again.", ct);
+        await billing.TrySettleAsync(rental, ct);
         return RentalDto.From(rental, car, ops.Now);
     }
 }
@@ -170,7 +188,8 @@ public class FinishRentalHandler(ICurrentUser currentUser, RentalOperations ops)
 
 public record CancelRentalCommand(Guid RentalId) : IRequest<RentalDto>;
 
-public class CancelRentalHandler(ICurrentUser currentUser, RentalOperations ops) : IRequestHandler<CancelRentalCommand, RentalDto>
+public class CancelRentalHandler(ICurrentUser currentUser, RentalOperations ops, BillingService billing)
+    : IRequestHandler<CancelRentalCommand, RentalDto>
 {
     public async Task<RentalDto> Handle(CancelRentalCommand request, CancellationToken ct)
     {
@@ -185,6 +204,7 @@ public class CancelRentalHandler(ICurrentUser currentUser, RentalOperations ops)
         rental.Cancel(car, CancellationReason.ByCustomer, ops.Now);
         await ops.RefreshAsync(car, ct);
         await ops.SaveAsync("The rental was changed by someone else. Refresh and try again.", ct);
+        await billing.TrySettleAsync(rental, ct); // releases the deposit, or takes an overlong inspection
         return RentalDto.From(rental, car, ops.Now);
     }
 }
@@ -193,7 +213,7 @@ public class CancelRentalHandler(ICurrentUser currentUser, RentalOperations ops)
 
 public record ExpireReservationsCommand : IRequest<int>;
 
-public class ExpireReservationsHandler(IApplicationDbContext db, RentalOperations ops)
+public class ExpireReservationsHandler(IApplicationDbContext db, RentalOperations ops, BillingService billing)
     : IRequestHandler<ExpireReservationsCommand, int>
 {
     public async Task<int> Handle(ExpireReservationsCommand request, CancellationToken ct)
@@ -219,6 +239,10 @@ public class ExpireReservationsHandler(IApplicationDbContext db, RentalOperation
         {
             return 0;
         }
+
+        // Release the deposits. After a failure the rest wait for SettlePendingPaymentsCommand.
+        foreach (var rental in expired)
+            if (!await billing.TrySettleAsync(rental, ct)) break;
         return expired.Count;
     }
 }

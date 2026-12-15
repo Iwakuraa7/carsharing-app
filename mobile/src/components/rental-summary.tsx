@@ -1,15 +1,32 @@
+import { useQuery } from '@tanstack/react-query';
 import { StyleSheet, View } from 'react-native';
 
-import type { Rental } from '@/api/rentals';
+import { getRental, type Rental } from '@/api/rentals';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { Notice } from '@/components/ui/notice';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDuration, formatSom } from '@/utils/rental';
 
 /** Shown once a rental has ended: the receipt for a trip, or why a booking was cancelled. */
-export function RentalSummary({ rental, onClose }: { rental: Rental; onClose(): void }) {
+type RentalSummaryProps = {
+  rental: Rental;
+  /** Opens Account → Payment, to pay a trip the bank refused. */
+  onOpenPayment(): void;
+  onClose(): void;
+};
+
+export function RentalSummary({ rental: ended, onOpenPayment, onClose }: RentalSummaryProps) {
   const theme = useTheme();
+  // The payment is usually taken before the response arrives; if not, keep checking until it is.
+  const latest = useQuery({
+    queryKey: ['rental', ended.id],
+    queryFn: () => getRental(ended.id),
+    initialData: ended,
+    refetchInterval: (query) => (query.state.data?.payment.status === 'Pending' ? 3_000 : false),
+  });
+  const rental = latest.data;
   const { title, message } = describe(rental);
   const tripSeconds = rental.drivingSeconds + rental.parkingSeconds;
 
@@ -43,12 +60,45 @@ export function RentalSummary({ rental, onClose }: { rental: Rental; onClose(): 
         </View>
       )}
 
-      <ThemedText type="small" themeColor="textSecondary">
-        Payment by card arrives in the next version; nothing is charged yet.
-      </ThemedText>
-      <Button title="Done" onPress={onClose} />
+      <PaymentLine rental={rental} />
+      {rental.payment.status === 'Unpaid' ? (
+        <>
+          <Button title="Pay now" onPress={onOpenPayment} />
+          <Button title="Later" variant="ghost" onPress={onClose} />
+        </>
+      ) : (
+        <Button title="Done" onPress={onClose} />
+      )}
     </View>
   );
+}
+
+function PaymentLine({ rental }: { rental: Rental }) {
+  const { status, cardLabel, paidTyiyn, amountDueTyiyn } = rental.payment;
+  const card = cardLabel ?? 'your card';
+  switch (status) {
+    case 'Paid':
+      return <ThemedText type="small" themeColor="textSecondary">{`Paid ${formatSom(paidTyiyn)} with ${card}.`}</ThemedText>;
+    case 'NothingDue':
+      return (
+        <ThemedText type="small" themeColor="textSecondary">
+          {`Nothing to pay. The deposit on ${card} has been released.`}
+        </ThemedText>
+      );
+    case 'Pending':
+    case 'Held':
+      return <ThemedText type="small" themeColor="textSecondary">{`Taking the payment from ${card}…`}</ThemedText>;
+    case 'Unpaid':
+      return (
+        <Notice
+          tone="danger"
+          title={`Payment failed: ${formatSom(amountDueTyiyn)} to pay`}
+          message={`The bank refused the payment from ${card}. Pay with this or another card to book again.`}
+        />
+      );
+    default:
+      return null;
+  }
 }
 
 function Line({ label }: { label: string }) {

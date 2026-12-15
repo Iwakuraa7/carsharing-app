@@ -1,5 +1,6 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Carsharing.Domain.Zones;
@@ -16,6 +17,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Car> Cars => Set<Car>();
     public DbSet<Rental> Rentals => Set<Rental>();
     public DbSet<Zone> Zones => Set<Zone>();
+    public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -87,12 +90,43 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(r => new { r.UserId, r.Status });
             e.HasIndex(r => r.ReservedAt);
 
+            // Also a concurrency token: a rental is settled once, even if the request and the retry job race.
+            e.Property(r => r.PaymentStatus).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken()
+                .HasDefaultValue(PaymentStatus.None).HasSentinel(PaymentStatus.None);
+            e.Property(r => r.PaymentCardLabel).HasMaxLength(40);
+            e.Property(r => r.DepositHoldReference).HasMaxLength(200);
+            e.HasIndex(r => r.PaymentStatus).HasFilter("\"PaymentStatus\" IN ('Pending', 'Unpaid')");
+            e.HasOne<PaymentCard>().WithMany().HasForeignKey(r => r.PaymentCardId).OnDelete(DeleteBehavior.Restrict);
+
             // At most one active rental per car and per customer, enforced by the database itself.
             const string active = "\"Status\" IN ('Reserved', 'Inspection', 'Driving', 'Parked')";
             e.HasIndex(r => r.CarId).IsUnique().HasFilter(active).HasDatabaseName("IX_Rentals_CarId_Active");
             e.HasIndex(r => r.UserId).IsUnique().HasFilter(active).HasDatabaseName("IX_Rentals_UserId_Active");
             e.HasOne<User>().WithMany().HasForeignKey(r => r.UserId);
             e.HasOne<Car>().WithMany().HasForeignKey(r => r.CarId);
+        });
+
+        modelBuilder.Entity<PaymentCard>(e =>
+        {
+            e.HasIndex(c => c.UserId);
+            e.Property(c => c.ProviderToken).HasMaxLength(200);
+            e.Property(c => c.Brand).HasMaxLength(20);
+            e.Property(c => c.Last4).HasMaxLength(4);
+            e.Ignore(c => c.Label);
+            e.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // The ledger has no foreign keys to rentals: a refused deposit is logged for a booking that never existed.
+        modelBuilder.Entity<Payment>(e =>
+        {
+            e.HasIndex(p => p.RentalId);
+            e.HasIndex(p => p.CreatedAt);
+            e.Property(p => p.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(p => p.ProviderReference).HasMaxLength(200);
+            e.Property(p => p.Error).HasMaxLength(300);
+            e.Property(p => p.Note).HasMaxLength(300);
+            e.Ignore(p => p.IsMoneyIn);
+            e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<Zone>(e =>

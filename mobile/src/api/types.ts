@@ -45,4 +45,6 @@ export interface ProblemDetails {
   status?: number;
   errors?: Record<string, string[]>;
   retryAfterSeconds?: number;
+  /** For 402 Payment Required: no_card, card_expired, card_declined or unpaid_trip. */
+  code?: string;
 }

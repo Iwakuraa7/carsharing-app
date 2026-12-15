@@ -1,4 +1,5 @@
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 
 namespace Carsharing.Application.Features.Rentals;
@@ -44,6 +45,7 @@ public record RentalDto(
     long PriceTyiyn,
     int? DistanceKm,
     CancellationReason? CancellationReason,
+    RentalPaymentDto Payment,
     DateTime ServerTime)
 {
     public static RentalDto From(Rental r, Car car, DateTime now) => new(
@@ -56,5 +58,19 @@ public record RentalDto(
         r.PriceAt(now),
         r.StartOdometerKm is { } start ? Math.Max(0, (r.EndOdometerKm ?? car.OdometerKm) - start) : null,
         r.CancellationReason,
+        RentalPaymentDto.From(r),
         now);
+}
+
+/// <summary>Where the rental's money stands: the deposit while it runs, then what was taken or is still owed.</summary>
+public record RentalPaymentDto(
+    PaymentStatus Status,
+    string? CardLabel,
+    long DepositTyiyn,
+    long PaidTyiyn,
+    long RefundedTyiyn,
+    long AmountDueTyiyn)
+{
+    public static RentalPaymentDto From(Rental r) =>
+        new(r.PaymentStatus, r.PaymentCardLabel, r.DepositTyiyn, r.PaidTyiyn, r.RefundedTyiyn, r.AmountDueTyiyn);
 }

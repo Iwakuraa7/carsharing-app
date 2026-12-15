@@ -1,5 +1,6 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Carsharing.Domain.Zones;
@@ -24,6 +25,8 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
     public DbSet<Car> Cars => Set<Car>();
     public DbSet<Rental> Rentals => Set<Rental>();
     public DbSet<Zone> Zones => Set<Zone>();
+    public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     public static TestDbContext Create() => Create(Guid.NewGuid().ToString());
 
@@ -46,7 +49,10 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
             e.Property(r => r.StartLocation).HasConversion(Wkt<Point>());
             e.Property(r => r.EndLocation).HasConversion(Wkt<Point>());
             e.Property(r => r.Status).IsConcurrencyToken();
+            e.Property(r => r.PaymentStatus).IsConcurrencyToken();
         });
+        modelBuilder.Entity<PaymentCard>().Ignore(c => c.Label);
+        modelBuilder.Entity<Payment>().Ignore(p => p.IsMoneyIn);
         modelBuilder.Entity<Zone>().Property(z => z.Area).HasConversion(Wkt<Polygon>());
     }
 

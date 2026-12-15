@@ -1,8 +1,10 @@
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Carsharing.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Carsharing.Application.Abstractions;
 
@@ -15,6 +17,10 @@ public interface IApplicationDbContext
     DbSet<Car> Cars { get; }
     DbSet<Rental> Rentals { get; }
     DbSet<Zone> Zones { get; }
+    DbSet<PaymentCard> PaymentCards { get; }
+    DbSet<Payment> Payments { get; }
+
+    ChangeTracker ChangeTracker { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

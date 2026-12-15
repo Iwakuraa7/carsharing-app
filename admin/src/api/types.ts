@@ -128,7 +128,7 @@ export interface Zone {
 }
 
 export type RentalStatus = 'Reserved' | 'Inspection' | 'Driving' | 'Parked' | 'Completed' | 'Cancelled'
-export type RentalFilter = 'Active' | 'Completed' | 'Cancelled' | 'All'
+export type RentalFilter = 'Active' | 'Completed' | 'Cancelled' | 'Unpaid' | 'All'
 export type CancellationReason = 'ByCustomer' | 'ReservationExpired' | 'ByOperator'
 
 export const RENTAL_STATUS_LABELS: Record<RentalStatus, string> = {
@@ -169,4 +169,51 @@ export interface AdminRental {
   distanceKm: number | null
   priceTyiyn: number
   cancellationReason: CancellationReason | null
+  payment: RentalPayment
+}
+// ---- Payments ----
+
+export type PaymentStatus = 'None' | 'Held' | 'Pending' | 'Paid' | 'Unpaid' | 'NothingDue'
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  None: '—',
+  Held: 'Deposit held',
+  Pending: 'Charging…',
+  Paid: 'Paid',
+  Unpaid: 'Unpaid',
+  NothingDue: 'Free',
+}
+
+export interface RentalPayment {
+  status: PaymentStatus
+  cardLabel: string | null
+  depositTyiyn: number
+  paidTyiyn: number
+  refundedTyiyn: number
+  amountDueTyiyn: number
+}
+
+export type PaymentKind = 'Hold' | 'Release' | 'Capture' | 'Charge' | 'Refund'
+
+export const PAYMENT_KIND_LABELS: Record<PaymentKind, string> = {
+  Hold: 'Deposit hold',
+  Release: 'Deposit released',
+  Capture: 'Paid from deposit',
+  Charge: 'Card charge',
+  Refund: 'Refund',
+}
+
+export interface AdminPayment {
+  id: string
+  createdAt: string
+  kind: PaymentKind
+  succeeded: boolean
+  amountTyiyn: number
+  userId: string
+  userPhone: string
+  userName: string | null
+  rentalId: string | null
+  cardLabel: string | null
+  error: string | null
+  note: string | null
 }

@@ -164,3 +164,12 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
 .badge.rental-Driving { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .badge.rental-Parked { color: #6e56cf; background: color-mix(in srgb, #6e56cf 14%, transparent); }
 .badge.rental-Completed { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+
+/* Payments */
+.badge.payment-Held, .badge.payment-Pending { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.badge.payment-Paid { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.badge.payment-Unpaid { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.badge.payment-NothingDue { color: var(--muted); background: var(--surface-2); }
+td.refund { color: var(--success); }
+button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }

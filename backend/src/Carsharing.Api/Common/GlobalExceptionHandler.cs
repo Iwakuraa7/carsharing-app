@@ -29,6 +29,9 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
         };
         if (errors is not null) problem.Extensions["errors"] = errors;
 
+        if (exception is PaymentRequiredException paymentRequired)
+            problem.Extensions["code"] = paymentRequired.Code;
+
         if (exception is TooManyRequestsException tooMany)
         {
             var seconds = (int)Math.Ceiling(tooMany.RetryAfter.TotalSeconds);
@@ -50,6 +53,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
                     .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray())),
             DomainException => (StatusCodes.Status400BadRequest, "Request not allowed", null),
             UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", null),
+            PaymentRequiredException => (StatusCodes.Status402PaymentRequired, "Payment required", null),
             ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", null),
             NotFoundException => (StatusCodes.Status404NotFound, "Not found", null),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict", null),

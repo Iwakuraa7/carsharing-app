@@ -16,12 +16,23 @@ type CarCardProps = {
   distance: number | null;
   booking: boolean;
   error: string | null;
+  /** The customer's main card and debts, or null while loading. */
+  payment: CarCardPayment | null;
   onBook(): void;
+  /** Opens Account → Payment (to add a card or pay an unpaid trip). */
+  onOpenPayment(): void;
   onClose(): void;
 };
 
+export interface CarCardPayment {
+  /** "Visa •• 4242", or null if the customer has no card. */
+  card: string | null;
+  depositTyiyn: number;
+  amountDueTyiyn: number;
+}
+
 /** Bottom card for the car tapped on the map. */
-export function CarCard({ car, distance, booking, error, onBook, onClose }: CarCardProps) {
+export function CarCard({ car, distance, booking, error, payment, onBook, onOpenPayment, onClose }: CarCardProps) {
   const theme = useTheme();
   const energyColor = car.energyLevel < 25 ? theme.danger : theme.success;
 
@@ -58,8 +69,20 @@ export function CarCard({ car, distance, booking, error, onBook, onClose }: CarC
           'Booking is free for 15 minutes.'}
       </ThemedText>
 
+      {payment?.card && payment.amountDueTyiyn === 0 && (
+        <ThemedText type="small" themeColor="textSecondary">
+          {`${formatSom(payment.depositTyiyn)} will be held on ${payment.card} and released after the trip.`}
+        </ThemedText>
+      )}
+
       {error && <Notice tone="danger" message={error} />}
-      <Button title="Book" loading={booking} onPress={onBook} />
+      {payment && payment.amountDueTyiyn > 0 ? (
+        <Button title={`Pay the unpaid trip (${formatSom(payment.amountDueTyiyn)})`} onPress={onOpenPayment} />
+      ) : payment && !payment.card ? (
+        <Button title="Add a card to book" onPress={onOpenPayment} />
+      ) : (
+        <Button title="Book" loading={booking} disabled={!payment} onPress={onBook} />
+      )}
       <Button title="Close" variant="ghost" onPress={onClose} disabled={booking} />
     </View>
   );
