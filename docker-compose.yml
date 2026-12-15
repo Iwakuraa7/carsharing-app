@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: carsharing-postgres
+    environment:
+      POSTGRES_DB: carsharing
+      POSTGRES_USER: carsharing
+      POSTGRES_PASSWORD: carsharing_dev
+    ports:
+      - "5433:5432"   # 5433 on the host so it doesn't clash with other local Postgres instances
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carsharing -d carsharing"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible object storage for document photos.
+  # (MinIO no longer publishes free Docker images, so SeaweedFS is used instead; the backend
+  # only speaks the standard S3 protocol, so any S3-compatible store works.)
+  storage:
+    image: chrislusf/seaweedfs:3.80
+    container_name: carsharing-storage
+    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - "9000:8333"   # S3 API
+    volumes:
+      - storagedata:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+volumes:
+  pgdata:
+  storagedata:

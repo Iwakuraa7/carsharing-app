@@ -1,0 +1,11 @@
+{
+  "identities": [
+    {
+      "name": "carsharing",
+      "credentials": [
+        { "accessKey": "carsharing", "secretKey": "carsharing_dev" }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

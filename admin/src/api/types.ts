@@ -1,0 +1,84 @@
+// Mirrors the backend DTOs (enums are serialized as strings).
+
+export type UserRole = 'Customer' | 'Admin'
+export type VerificationStatus = 'NotSubmitted' | 'Pending' | 'Approved' | 'Rejected'
+export type DocumentType =
+  | 'IdCardFront'
+  | 'IdCardBack'
+  | 'DriverLicenseFront'
+  | 'DriverLicenseBack'
+  | 'Selfie'
+
+export interface User {
+  id: string
+  phoneNumber: string
+  role: UserRole
+  fullName: string | null
+  dateOfBirth: string | null
+  verificationStatus: VerificationStatus
+  rejectionReason: string | null
+  uploadedDocuments: DocumentType[]
+  missingDocuments: DocumentType[]
+}
+
+export interface AuthResponse {
+  accessToken: string
+  accessTokenExpiresAt: string
+  refreshToken: string
+  refreshTokenExpiresAt: string
+  user: User
+}
+
+export interface RequestOtpResponse {
+  phoneNumber: string
+  expiresAt: string
+  resendAvailableAt: string
+  devCode: string | null
+}
+
+export interface PagedResult<T> {
+  items: T[]
+  page: number
+  pageSize: number
+  totalCount: number
+}
+
+export interface AdminUserListItem {
+  id: string
+  phoneNumber: string
+  fullName: string | null
+  role: UserRole
+  verificationStatus: VerificationStatus
+  createdAt: string
+  submittedAt: string | null
+}
+
+export interface AdminUserDetails {
+  user: User
+  age: number
+  createdAt: string
+  submittedAt: string | null
+  reviewedAt: string | null
+}
+
+export interface ProblemDetails {
+  title?: string
+  detail?: string
+  status?: number
+  errors?: Record<string, string[]>
+}
+
+export const DOCUMENT_LABELS: Record<DocumentType, string> = {
+  IdCardFront: 'ID card — front',
+  IdCardBack: 'ID card — back',
+  DriverLicenseFront: "Driver's licence — front",
+  DriverLicenseBack: "Driver's licence — back",
+  Selfie: 'Selfie with ID',
+}
+
+export const STATUS_LABELS: Record<VerificationStatus, string> = {
+  NotSubmitted: 'Not submitted',
+  Pending: 'Pending review',
+  Approved: 'Approved',
+  Rejected: 'Rejected',
+}
