@@ -158,3 +158,9 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
   .fleet-map { height: 420px; }
   .fleet-side { height: auto; }
 }
+/* Rentals */
+.badge.rental-Reserved { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.badge.rental-Inspection { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.badge.rental-Driving { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.badge.rental-Parked { color: #6e56cf; background: color-mix(in srgb, #6e56cf 14%, transparent); }
+.badge.rental-Completed { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }

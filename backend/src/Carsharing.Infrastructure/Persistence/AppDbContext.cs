@@ -69,7 +69,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(c => c.Model).HasMaxLength(50);
             e.Property(c => c.Color).HasMaxLength(30);
             e.Property(c => c.TelematicsId).HasMaxLength(50);
-            e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+            // Status guards against races (two customers booking the same car, a booking vs. service mode):
+            // an UPDATE only succeeds if the status is still what we read. Telemetry updates don't touch it,
+            // so the 5-second position sync doesn't cause false conflicts the way a row version would.
+            e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
             e.Property(c => c.Class).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.Location).HasColumnType("geography (point, 4326)");
             e.HasIndex(c => c.Location).HasMethod("gist");
@@ -77,8 +80,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<Rental>(e =>
         {
-            e.Property(r => r.Status).HasConversion<string>();
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20).IsConcurrencyToken();
+            e.Property(r => r.CancellationReason).HasConversion<string>().HasMaxLength(30);
+            e.Property(r => r.StartLocation).HasColumnType("geography (point, 4326)");
+            e.Property(r => r.EndLocation).HasColumnType("geography (point, 4326)");
             e.HasIndex(r => new { r.UserId, r.Status });
+            e.HasIndex(r => r.ReservedAt);
+
+            // At most one active rental per car and per customer, enforced by the database itself.
+            const string active = "\"Status\" IN ('Reserved', 'Inspection', 'Driving', 'Parked')";
+            e.HasIndex(r => r.CarId).IsUnique().HasFilter(active).HasDatabaseName("IX_Rentals_CarId_Active");
+            e.HasIndex(r => r.UserId).IsUnique().HasFilter(active).HasDatabaseName("IX_Rentals_UserId_Active");
             e.HasOne<User>().WithMany().HasForeignKey(r => r.UserId);
             e.HasOne<Car>().WithMany().HasForeignKey(r => r.CarId);
         });

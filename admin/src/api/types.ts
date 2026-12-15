@@ -116,6 +116,7 @@ export interface AdminCar {
   latitude: number
   longitude: number
   lastSeenAt: string | null
+  activeRental: ActiveRentalInfo | null
 }
 
 export interface Zone {
@@ -124,4 +125,48 @@ export interface Zone {
   type: 'Operating' | 'NoParking'
   /** [longitude, latitude] pairs, closed ring. */
   outline: [number, number][]
+}
+
+export type RentalStatus = 'Reserved' | 'Inspection' | 'Driving' | 'Parked' | 'Completed' | 'Cancelled'
+export type RentalFilter = 'Active' | 'Completed' | 'Cancelled' | 'All'
+export type CancellationReason = 'ByCustomer' | 'ReservationExpired' | 'ByOperator'
+
+export const RENTAL_STATUS_LABELS: Record<RentalStatus, string> = {
+  Reserved: 'Reserved',
+  Inspection: 'Inspection',
+  Driving: 'Driving',
+  Parked: 'Parked',
+  Completed: 'Completed',
+  Cancelled: 'Cancelled',
+}
+
+export const CANCELLATION_LABELS: Record<CancellationReason, string> = {
+  ByCustomer: 'by customer',
+  ReservationExpired: 'reservation expired',
+  ByOperator: 'by operator',
+}
+
+export interface ActiveRentalInfo {
+  id: string
+  status: RentalStatus
+  userPhone: string
+  userName: string | null
+}
+
+export interface AdminRental {
+  id: string
+  status: RentalStatus
+  userId: string
+  userPhone: string
+  userName: string | null
+  carId: string
+  carPlate: string
+  carModel: string
+  reservedAt: string
+  inspectionStartedAt: string | null
+  endedAt: string | null
+  durationSeconds: number
+  distanceKm: number | null
+  priceTyiyn: number
+  cancellationReason: CancellationReason | null
 }

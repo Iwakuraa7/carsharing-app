@@ -6,10 +6,9 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import type { CarMapProps } from './car-map';
+import type { CarMapProps } from './car-map-shared';
 
-export type { CarMapHandle, CarMapProps } from './car-map';
-export { CLASS_COLORS } from './car-map';
+export { CLASS_COLORS, type CarMapHandle, type CarMapProps } from './car-map-shared';
 
 /**
  * MapLibre has no web build, so in a browser the "map" is a plain list of cars around the city centre.

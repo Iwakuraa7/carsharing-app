@@ -40,6 +40,8 @@ carsharing/
 | `GET /api/admin/users`, `GET /api/admin/users/{id}`, `GET …/documents/{type}`, `POST …/approve`, `POST …/reject` | admin |
 | `GET /api/cars?lat=&lng=&radius=`, `GET /api/cars/{id}`, `GET /api/zones` | signed-in user |
 | `GET /api/admin/cars?status=`, `GET /api/admin/cars/{id}`, `PUT …/service`, `POST …/commands/{Unlock,Lock,EnableEngine,DisableEngine}` | admin |
+| `POST /api/rentals`, `GET /api/rentals/active`, `GET /api/rentals`, `GET /api/rentals/{id}`, `POST …/{inspection,drive,park,finish,cancel}` | verified customer |
+| `GET /api/admin/rentals?filter=Active\|Completed\|Cancelled\|All`, `POST /api/admin/rentals/{id}/end` | admin |
 
 ## Cars and the map (step 2)
 
@@ -53,11 +55,46 @@ carsharing/
   only `Available` cars, nearest first.
 - **Mobile:** the Map tab shows free cars (colour = class, label = fuel/battery %), the zones,
   and your location; tap a car for its card (model, plate, fuel, range, walking time).
-  The list refreshes every 15 s and follows the visible map area. Booking comes in step 3.
+  The list refreshes every 15 s and follows the visible map area.
 - **Admin:** the Fleet page shows every car coloured by status, refreshes every 5 s, filters by status,
   and lets an operator lock/unlock, immobilise, and take a car out for service.
 - **Maps are free:** MapLibre (mobile: `@maplibre/maplibre-react-native`, admin: `maplibre-gl`) with
   [OpenFreeMap](https://openfreemap.org) OpenStreetMap tiles. No Google account or API key is needed.
+
+## Rentals (step 3)
+
+```
+Reserved ──► Inspection ──► Driving ⇄ Parked ──► Completed
+   │              │
+   └──────────────┴──► Cancelled (by the customer, by an operator, or the reservation expired)
+```
+
+| Phase | What happens to the car | Price |
+| --- | --- | --- |
+| Reserved | hidden from other customers | free for 15 min, then the booking expires |
+| Inspection | doors unlocked; the customer checks for damage | free for 7 min, then the parking rate |
+| Driving | engine enabled | driving rate (e.g. Economy 12 som/min) |
+| Parked | doors locked, engine off | parking rate (e.g. Economy 3 som/min) |
+| Completed | locked, immobilised, back on the map | — |
+
+- **Rules:** only verified customers can book, one active rental per customer and per car.
+  To unlock, the customer must be within `Rentals:MaxUnlockDistanceMeters` (300 m; turned off in Development).
+  A trip can only end inside the operating zone and outside no-parking zones (checked with PostGIS
+  against the car's live position), and only if the car locks, i.e. all doors are closed.
+- **Prices** are per minute, billed per second, stored in tyiyn. They are set per car class in `Rentals:Rates`
+  and copied onto the rental when the car is booked, so a price change never affects a running trip.
+  Charging a card is step 4; today the total is calculated and shown but not charged.
+- **Race safety:** car and rental `Status` columns are concurrency tokens, and partial unique indexes allow
+  only one active rental per car and per customer. When two people book the same car at the same moment,
+  one gets it and the other gets "Someone else has just booked this car".
+- **Background jobs:** `ReservationExpiryService` frees expired bookings every 15 s.
+- **Simulator:** while a car's engine is on, `SimulatedCarGateway` drives it around central Bishkek at ~30 km/h,
+  using fuel and adding to the odometer, so trips show up moving on the maps.
+- **Mobile:** Book from the car card, then one panel walks the customer through unlock → drive ⇄ park → end,
+  with live timers and the price so far, and a receipt at the end. If the booking expires or an operator
+  ends it, the app says so.
+- **Admin:** the Rentals page lists active rentals (refreshing every 5 s) and history; an operator can end
+  a stuck rental (no zone check). The Fleet car panel shows who is using a car.
 
 ## Hardware-free by design
 
@@ -105,7 +142,7 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 
 1. ✅ Auth (phone + SMS code), profile, document upload, admin verification
 2. ✅ Cars, zones, map of available cars, admin fleet map
-3. Rental state machine: reserve → inspection → driving → parked → completed
+3. ✅ Rental state machine: reserve → inspection → driving ⇄ parked → completed
 4. Pricing and billing (fake payments)
 5. Real-time updates (SignalR), push notifications
 6. Admin panel: rentals, customers, reports

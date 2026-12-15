@@ -1,6 +1,7 @@
 using System.Reflection;
 using Carsharing.Application.Common.Behaviors;
 using Carsharing.Application.Features.Auth;
+using Carsharing.Application.Features.Rentals;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public static class DependencyInjection
 
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<AuthSessionIssuer>();
+        services.AddScoped<RentalOperations>();
 
         return services;
     }

@@ -1,12 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
 import { getFleet, getZones, sendCarCommand, setServiceMode } from '../api/endpoints'
-import { CAR_STATUS_LABELS, CAR_STATUSES, type AdminCar, type CarCommand, type CarStatus } from '../api/types'
+import {
+  CAR_STATUS_LABELS,
+  CAR_STATUSES,
+  RENTAL_STATUS_LABELS,
+  type AdminCar,
+  type CarCommand,
+  type CarStatus,
+} from '../api/types'
 import { FleetMap } from '../components/FleetMap'
 import { STATUS_COLORS } from '../fleet'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatPhone } from '../format'
 
 /** Live map of every car, with a list and remote controls for the selected one. */
 export function FleetPage() {
@@ -167,7 +174,17 @@ function CarPanel({ car, onClose }: { car: AdminCar; onClose(): void }) {
         </div>
       </dl>
 
-      {withCustomer && <div className="notice">A customer is using this car; remote controls are disabled.</div>}
+      {car.activeRental && (
+        <div className="notice">
+          <strong>{RENTAL_STATUS_LABELS[car.activeRental.status]}</strong> by{' '}
+          {car.activeRental.userName ?? formatPhone(car.activeRental.userPhone)}
+          {car.activeRental.userName && <span className="muted"> · {formatPhone(car.activeRental.userPhone)}</span>}
+          <div className="small muted">
+            Remote controls are disabled while a customer has the car.{' '}
+            <Link to="/rentals?filter=Active">Open rentals</Link>
+          </div>
+        </div>
+      )}
       {error && <div className="notice danger">{errorMessage(error)}</div>}
 
       <div className="row wrap">

@@ -1,17 +1,33 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getNearbyCars, getZones, MAX_RADIUS_METERS } from '@/api/cars';
+import { getNearbyCars, getZones, MAX_RADIUS_METERS, type Car } from '@/api/cars';
 import { errorMessage } from '@/api/client';
+import {
+  ACTIVE_STATUSES,
+  cancelRental,
+  drive,
+  finishRental,
+  getActiveRental,
+  getRental,
+  park,
+  reserveCar,
+  startInspection,
+  type Rental,
+  type RentalCar,
+} from '@/api/rentals';
 import { CarCard } from '@/components/car-card';
 import { CarMap, type CarMapHandle } from '@/components/car-map';
+import { RentalPanel, type RentalAction } from '@/components/rental-panel';
+import { RentalSummary } from '@/components/rental-summary';
 import { ThemedText } from '@/components/themed-text';
 import { Notice } from '@/components/ui/notice';
 import { BottomTabInset, Spacing } from '@/constants/theme';
-import { useUserLocation } from '@/hooks/use-user-location';
 import { useTheme } from '@/hooks/use-theme';
+import { useUserLocation } from '@/hooks/use-user-location';
+import { confirm } from '@/utils/confirm';
 import { BISHKEK_CENTER, distanceMeters, type LngLat } from '@/utils/geo';
 
 /** Where the cars are searched: the visible part of the map. Rounded so tiny pans reuse the cache. */
@@ -20,17 +36,56 @@ interface SearchArea {
   radius: number;
 }
 
+const ACTIVE_RENTAL_KEY = ['rental', 'active'] as const;
+
 const round = (value: number, step: number) => Math.round(value / step) * step;
 
 export default function MapScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const map = useRef<CarMapHandle>(null);
   const location = useUserLocation();
   const userPosition = location.status === 'ready' ? location.position : null;
 
   const [area, setArea] = useState<SearchArea>({ center: BISHKEK_CENTER, radius: 5_000 });
   const [selectedCarId, setSelectedCarId] = useState<string | null>(null);
+  const [summary, setSummary] = useState<Rental | null>(null);
+  const [busy, setBusy] = useState<RentalAction | null>(null);
+  const [rentalError, setRentalError] = useState<string | null>(null);
+
+  // ---- The rental in progress (polled, so changes made elsewhere show up) ----
+
+  const active = useQuery({ queryKey: ACTIVE_RENTAL_KEY, queryFn: getActiveRental, refetchInterval: 5_000 });
+  const rental = active.data ?? null;
+
+  // A rental can end without us: the reservation expired, or an operator ended it. Show why.
+  const lastRentalId = useRef<string | null>(null);
+  const endedHere = useRef<string | null>(null);
+  useEffect(() => {
+    if (rental) {
+      lastRentalId.current = rental.id;
+      return;
+    }
+    const id = lastRentalId.current;
+    if (!id || active.data === undefined) return;
+    lastRentalId.current = null;
+    if (endedHere.current === id) return;
+    getRental(id)
+      .then(setSummary)
+      .catch(() => {});
+  }, [rental, active.data]);
+
+  // Show the rented car when a rental appears (also after reopening the app mid-trip).
+  const flewToRental = useRef<string | null>(null);
+  useEffect(() => {
+    if (rental && flewToRental.current !== rental.id) {
+      flewToRental.current = rental.id;
+      map.current?.flyTo([rental.car.longitude, rental.car.latitude], 15);
+    }
+  }, [rental]);
+
+  // ---- Free cars around the visible area (not needed during a rental) ----
 
   const zones = useQuery({ queryKey: ['zones'], queryFn: getZones, staleTime: 60 * 60_000 });
   const cars = useQuery({
@@ -38,14 +93,15 @@ export default function MapScreen() {
     queryFn: () => getNearbyCars(area.center[1], area.center[0], area.radius),
     placeholderData: keepPreviousData, // keep the markers on screen while the map moves
     refetchInterval: 15_000, // other people take cars; keep the map fresh
+    enabled: !rental,
   });
 
-  // Fly to the user the first time we learn where they are.
+  // Fly to the user the first time we learn where they are (unless a rental is showing).
   const flewToUser = useRef(false);
   useEffect(() => {
     if (userPosition && !flewToUser.current) {
       flewToUser.current = true;
-      map.current?.flyTo(userPosition);
+      if (!lastRentalId.current) map.current?.flyTo(userPosition);
     }
   }, [userPosition]);
 
@@ -60,28 +116,100 @@ export default function MapScreen() {
   // If someone else books the selected car, it disappears from the list and the card closes.
   const selectedCar = carList.find((car) => car.id === selectedCarId) ?? null;
 
+  // ---- Actions ----
+
+  const reserve = useMutation({
+    mutationFn: reserveCar,
+    onSuccess: (booked) => {
+      queryClient.setQueryData(ACTIVE_RENTAL_KEY, booked);
+      setSelectedCarId(null);
+      setRentalError(null);
+    },
+    onError: () => queryClient.invalidateQueries({ queryKey: ['cars'] }), // the car may be gone
+  });
+
+  const selectCar = (id: string | null) => {
+    reserve.reset();
+    setSelectedCarId(id);
+  };
+
+  async function onRentalAction(action: RentalAction) {
+    if (!rental) return;
+
+    if (
+      action === 'finish' &&
+      !(await confirm('End the trip?', 'Take your things and close all doors. The car will lock.', 'End trip'))
+    )
+      return;
+    if (
+      action === 'cancel' &&
+      !(await confirm(
+        'Cancel the booking?',
+        rental.status === 'Inspection' ? 'The car will be locked again.' : 'The car will be free for others.',
+        'Cancel booking',
+        true,
+      ))
+    )
+      return;
+
+    const position = userPosition ? { latitude: userPosition[1], longitude: userPosition[0] } : null;
+    const run: Record<RentalAction, () => Promise<Rental>> = {
+      inspect: () => startInspection(rental.id, position),
+      drive: () => drive(rental.id),
+      park: () => park(rental.id),
+      finish: () => finishRental(rental.id),
+      cancel: () => cancelRental(rental.id),
+    };
+
+    setBusy(action);
+    setRentalError(null);
+    try {
+      const updated = await run[action]();
+      if (ACTIVE_STATUSES.includes(updated.status)) {
+        queryClient.setQueryData(ACTIVE_RENTAL_KEY, updated);
+      } else {
+        endedHere.current = updated.id;
+        queryClient.setQueryData(ACTIVE_RENTAL_KEY, null);
+        setSummary(updated);
+        queryClient.invalidateQueries({ queryKey: ['cars'] });
+      }
+    } catch (error) {
+      setRentalError(errorMessage(error));
+      queryClient.invalidateQueries({ queryKey: ACTIVE_RENTAL_KEY });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---- Map content ----
+
+  const mapCars = rental ? [toMapCar(rental.car)] : carList;
+  const highlighted = rental ? rental.car.id : (selectedCar?.id ?? null);
+
   return (
     <View style={styles.screen}>
       <CarMap
         ref={map}
         initialCenter={BISHKEK_CENTER}
-        cars={carList}
+        cars={mapCars}
         zones={zones.data ?? []}
-        selectedCarId={selectedCar?.id ?? null}
+        selectedCarId={highlighted}
         showUserLocation={userPosition !== null}
-        onSelectCar={setSelectedCarId}
+        onSelectCar={rental ? () => {} : selectCar}
         onRegionChange={onRegionChange}
       />
 
       <View style={[styles.top, { top: insets.top + Spacing.two }]} pointerEvents="box-none">
-        <View style={[styles.pill, { backgroundColor: theme.background }]}>
-          {cars.isFetching && !cars.data ? (
-            <ActivityIndicator size="small" />
-          ) : (
-            <ThemedText type="smallBold">{carsLabel(carList.length)}</ThemedText>
-          )}
-        </View>
-        {cars.isError && <Notice tone="danger" message={errorMessage(cars.error)} />}
+        {!rental && (
+          <View style={[styles.pill, { backgroundColor: theme.background }]}>
+            {cars.isFetching && !cars.data ? (
+              <ActivityIndicator size="small" />
+            ) : (
+              <ThemedText type="smallBold">{carsLabel(carList.length)}</ThemedText>
+            )}
+          </View>
+        )}
+        {cars.isError && !rental && <Notice tone="danger" message={errorMessage(cars.error)} />}
         {location.status === 'denied' && (
           <Notice message="Allow location access to see the cars closest to you." />
         )}
@@ -90,7 +218,7 @@ export default function MapScreen() {
       <View
         style={[styles.bottom, { bottom: BottomTabInset + insets.bottom + Spacing.two }]}
         pointerEvents="box-none">
-        {userPosition && !selectedCar && (
+        {userPosition && !selectedCar && !summary && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Show my location"
@@ -99,16 +227,43 @@ export default function MapScreen() {
             <ThemedText style={{ color: theme.tint, fontSize: 22 }}>◎</ThemedText>
           </Pressable>
         )}
-        {selectedCar && (
-          <CarCard
-            car={selectedCar}
-            distance={userPosition ? distanceMeters(userPosition, [selectedCar.longitude, selectedCar.latitude]) : null}
-            onClose={() => setSelectedCarId(null)}
+
+        {summary ? (
+          <RentalSummary rental={summary} onClose={() => setSummary(null)} />
+        ) : rental ? (
+          <RentalPanel
+            rental={rental}
+            receivedAt={active.dataUpdatedAt}
+            busy={busy}
+            error={rentalError}
+            onAction={onRentalAction}
           />
+        ) : (
+          selectedCar && (
+            <CarCard
+              car={selectedCar}
+              distance={userPosition ? distanceMeters(userPosition, [selectedCar.longitude, selectedCar.latitude]) : null}
+              booking={reserve.isPending}
+              error={reserve.isError ? errorMessage(reserve.error) : null}
+              onBook={() => reserve.mutate(selectedCar.id)}
+              onClose={() => selectCar(null)}
+            />
+          )
         )}
       </View>
     </View>
   );
+}
+
+/** The rented car in the shape the map draws. */
+function toMapCar(car: RentalCar): Car {
+  return {
+    ...car,
+    year: 0,
+    distanceMeters: null,
+    drivingRateTyiynPerMinute: 0,
+    parkingRateTyiynPerMinute: 0,
+  };
 }
 
 function carsLabel(count: number) {

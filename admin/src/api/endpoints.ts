@@ -2,12 +2,14 @@ import { clearSession, getSession, setSession } from '../auth/session'
 import { api, request } from './client'
 import type {
   AdminCar,
+  AdminRental,
   AdminUserDetails,
   AdminUserListItem,
   AuthResponse,
   CarCommand,
   DocumentType,
   PagedResult,
+  RentalFilter,
   RequestOtpResponse,
   User,
   VerificationStatus,
@@ -64,3 +66,10 @@ export const setServiceMode = (id: string, inService: boolean) =>
 
 export const sendCarCommand = (id: string, command: CarCommand) =>
   api<AdminCar>(`/api/admin/cars/${id}/commands/${command}`, { method: 'POST' })
+
+export function getRentals(filter: RentalFilter, page: number, pageSize: number) {
+  const query = new URLSearchParams({ filter, page: String(page), pageSize: String(pageSize) })
+  return api<PagedResult<AdminRental>>(`/api/admin/rentals?${query}`)
+}
+
+export const endRental = (id: string) => api<AdminRental>(`/api/admin/rentals/${id}/end`, { method: 'POST' })

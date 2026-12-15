@@ -1,22 +1,27 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { Car } from '@/api/cars';
-import { CLASS_COLORS } from '@/components/car-map';
+import { CLASS_COLORS } from '@/components/car-map-shared';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
+import { Notice } from '@/components/ui/notice';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDistance, walkingMinutes } from '@/utils/geo';
+import { formatSom } from '@/utils/rental';
 
 type CarCardProps = {
   car: Car;
   /** Distance from the user, if their location is known. */
   distance: number | null;
+  booking: boolean;
+  error: string | null;
+  onBook(): void;
   onClose(): void;
 };
 
 /** Bottom card for the car tapped on the map. */
-export function CarCard({ car, distance, onClose }: CarCardProps) {
+export function CarCard({ car, distance, booking, error, onBook, onClose }: CarCardProps) {
   const theme = useTheme();
   const energyColor = car.energyLevel < 25 ? theme.danger : theme.success;
 
@@ -48,9 +53,14 @@ export function CarCard({ car, distance, onClose }: CarCardProps) {
         <View style={[styles.meterFill, { width: `${car.energyLevel}%`, backgroundColor: energyColor }]} />
       </View>
 
-      {/* Booking arrives with roadmap step 3 (reservation and rental). */}
-      <Button title="Booking comes soon" disabled />
-      <Button title="Close" variant="ghost" onPress={onClose} />
+      <ThemedText type="small" themeColor="textSecondary">
+        {`${formatSom(car.drivingRateTyiynPerMinute)}/min driving · ${formatSom(car.parkingRateTyiynPerMinute)}/min parked. ` +
+          'Booking is free for 15 minutes.'}
+      </ThemedText>
+
+      {error && <Notice tone="danger" message={error} />}
+      <Button title="Book" loading={booking} onPress={onBook} />
+      <Button title="Close" variant="ghost" onPress={onClose} disabled={booking} />
     </View>
   );
 }

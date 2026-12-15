@@ -62,6 +62,15 @@ public class TelemetrySyncService(
                 telemetry.OdometerKm, telemetry.IsLocked, telemetry.IsEngineEnabled, telemetry.Timestamp);
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A customer or operator changed a car's status while we were syncing. Their change wins;
+            // the positions are written again on the next round, 5 seconds from now.
+            logger.LogDebug("Telemetry sync skipped a round because a car's status changed");
+        }
     }
 }

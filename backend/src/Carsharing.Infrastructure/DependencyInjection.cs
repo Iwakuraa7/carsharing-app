@@ -57,6 +57,9 @@ public static class DependencyInjection
         services.AddHostedService<FleetStartupService>(); // must run before the sync loop
         services.AddHostedService<TelemetrySyncService>();
 
+        services.Configure<RentalSettings>(configuration.GetSection(RentalSettings.SectionName));
+        services.AddHostedService<ReservationExpiryService>();
+
         return services;
     }
 }

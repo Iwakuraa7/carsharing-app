@@ -81,6 +81,7 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
@@ -116,8 +117,24 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
                     b.Property<Guid>("CarId")
                         .HasColumnType("uuid");
+
+                    b.Property<long>("DrivingRateTyiynPerMinute")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("DrivingSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DrivingStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Point>("EndLocation")
+                        .HasColumnType("geography (point, 4326)");
 
                     b.Property<int?>("EndOdometerKm")
                         .HasColumnType("integer");
@@ -125,18 +142,41 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("FreeInspectionMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("InspectionSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("InspectionStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("ParkingRateTyiynPerMinute")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ParkingSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PhaseStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ReservationExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("ReservedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Point>("StartLocation")
+                        .HasColumnType("geography (point, 4326)");
 
                     b.Property<int?>("StartOdometerKm")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<long>("TotalPriceTyiyn")
                         .HasColumnType("bigint");
@@ -146,7 +186,17 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CarId");
+                    b.HasIndex("CarId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Rentals_CarId_Active")
+                        .HasFilter("\"Status\" IN ('Reserved', 'Inspection', 'Driving', 'Parked')");
+
+                    b.HasIndex("ReservedAt");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Rentals_UserId_Active")
+                        .HasFilter("\"Status\" IN ('Reserved', 'Inspection', 'Driving', 'Parked')");
 
                     b.HasIndex("UserId", "Status");
 

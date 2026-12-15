@@ -6,34 +6,21 @@ import {
   UserLocation,
   type CameraRef,
 } from '@maplibre/maplibre-react-native';
-import { useImperativeHandle, useMemo, useRef, type Ref } from 'react';
+import { useImperativeHandle, useMemo, useRef } from 'react';
 import { StyleSheet, useColorScheme } from 'react-native';
 
-import type { Car, Zone } from '@/api/cars';
 import { Colors } from '@/constants/theme';
-import { distanceMeters, type LngLat } from '@/utils/geo';
+import { distanceMeters } from '@/utils/geo';
+
+import { CLASS_COLORS, type CarMapProps } from './car-map-shared';
+
+export { CLASS_COLORS, type CarMapHandle, type CarMapProps } from './car-map-shared';
 
 /** Free OpenStreetMap vector tiles, no API key (https://openfreemap.org). Attribution is shown by the map. */
 const MAP_STYLES = {
   light: 'https://tiles.openfreemap.org/styles/liberty',
   dark: 'https://tiles.openfreemap.org/styles/dark',
 };
-
-export interface CarMapHandle {
-  flyTo(center: LngLat, zoom?: number): void;
-}
-
-export interface CarMapProps {
-  ref?: Ref<CarMapHandle>;
-  initialCenter: LngLat;
-  cars: Car[];
-  zones: Zone[];
-  selectedCarId: string | null;
-  showUserLocation: boolean;
-  onSelectCar(id: string | null): void;
-  /** Called after the user stops moving the map, with the radius that covers the visible area. */
-  onRegionChange(center: LngLat, radiusMeters: number): void;
-}
 
 export function CarMap({
   ref,
@@ -174,9 +161,3 @@ export function CarMap({
     </Map>
   );
 }
-
-export const CLASS_COLORS = {
-  Economy: '#208AEF',
-  Comfort: '#6E56CF',
-  Electric: '#1E8E3E',
-} as const;

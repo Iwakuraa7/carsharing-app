@@ -18,6 +18,8 @@ export interface Car {
   longitude: number;
   /** Distance from the point the cars were searched around, in metres. */
   distanceMeters: number | null;
+  drivingRateTyiynPerMinute: number;
+  parkingRateTyiynPerMinute: number;
 }
 
 export type ZoneType = 'Operating' | 'NoParking';
