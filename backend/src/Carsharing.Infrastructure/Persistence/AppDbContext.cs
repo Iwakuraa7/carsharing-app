@@ -63,7 +63,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             e.HasIndex(c => c.PlateNumber).IsUnique();
             e.HasIndex(c => c.TelematicsId).IsUnique();
-            e.Property(c => c.Status).HasConversion<string>();
+            e.HasIndex(c => c.Status);
+            e.Property(c => c.PlateNumber).HasMaxLength(20);
+            e.Property(c => c.Make).HasMaxLength(50);
+            e.Property(c => c.Model).HasMaxLength(50);
+            e.Property(c => c.Color).HasMaxLength(30);
+            e.Property(c => c.TelematicsId).HasMaxLength(50);
+            e.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(c => c.Class).HasConversion<string>().HasMaxLength(20);
             e.Property(c => c.Location).HasColumnType("geography (point, 4326)");
             e.HasIndex(c => c.Location).HasMethod("gist");
         });
@@ -78,7 +85,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
         modelBuilder.Entity<Zone>(e =>
         {
-            e.Property(z => z.Type).HasConversion<string>();
+            e.Property(z => z.Name).HasMaxLength(100);
+            e.Property(z => z.Type).HasConversion<string>().HasMaxLength(20);
             e.Property(z => z.Area).HasColumnType("geography (polygon, 4326)");
             e.HasIndex(z => z.Area).HasMethod("gist");
         });

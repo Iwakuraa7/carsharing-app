@@ -1,6 +1,7 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Settings;
 using Carsharing.Infrastructure.Auth;
+using Carsharing.Infrastructure.Fleet;
 using Carsharing.Infrastructure.Payments;
 using Carsharing.Infrastructure.Persistence;
 using Carsharing.Infrastructure.Sms;
@@ -48,8 +49,13 @@ public static class DependencyInjection
 
         // Swap these for real implementations when hardware / a bank / an SMS provider is available.
         services.AddSingleton<ISmsSender, LoggingSmsSender>();
-        services.AddSingleton<ICarGateway, SimulatedCarGateway>();
+        services.AddSingleton<SimulatedCarGateway>();
+        services.AddSingleton<ICarGateway>(sp => sp.GetRequiredService<SimulatedCarGateway>());
         services.AddSingleton<IPaymentProvider, FakePaymentProvider>();
+
+        services.Configure<FleetSettings>(configuration.GetSection(FleetSettings.SectionName));
+        services.AddHostedService<FleetStartupService>(); // must run before the sync loop
+        services.AddHostedService<TelemetrySyncService>();
 
         return services;
     }

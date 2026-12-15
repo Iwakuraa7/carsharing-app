@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 
 import { signOut } from './api/endpoints'
@@ -6,6 +7,9 @@ import { formatPhone } from './format'
 import { LoginPage } from './pages/LoginPage'
 import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
+
+// The map library is large; load it only when the Fleet page is opened.
+const FleetPage = lazy(() => import('./pages/FleetPage').then((m) => ({ default: m.FleetPage })))
 
 export default function App() {
   const session = useSession()
@@ -34,6 +38,7 @@ export default function App() {
       <header className="topbar">
         <span className="brand">Carsharing · Operator</span>
         <nav>
+          <NavLink to="/fleet">Fleet</NavLink>
           <NavLink to="/users">Verification</NavLink>
         </nav>
         <span className="spacer" />
@@ -44,9 +49,17 @@ export default function App() {
       </header>
       <main className="content">
         <Routes>
+          <Route
+            path="/fleet"
+            element={
+              <Suspense fallback={<p className="muted">Loading map…</p>}>
+                <FleetPage />
+              </Suspense>
+            }
+          />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/users/:id" element={<UserDetailPage />} />
-          <Route path="*" element={<Navigate to="/users" replace />} />
+          <Route path="*" element={<Navigate to="/fleet" replace />} />
         </Routes>
       </main>
     </div>

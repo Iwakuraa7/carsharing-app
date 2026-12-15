@@ -38,6 +38,26 @@ carsharing/
 | `POST /api/auth/otp/request`, `/otp/verify`, `/refresh`, `/logout` | anyone |
 | `GET /api/me`, `PUT /api/me/profile`, `PUT /api/me/documents/{type}`, `POST /api/me/verification` | signed-in customer |
 | `GET /api/admin/users`, `GET /api/admin/users/{id}`, `GET …/documents/{type}`, `POST …/approve`, `POST …/reject` | admin |
+| `GET /api/cars?lat=&lng=&radius=`, `GET /api/cars/{id}`, `GET /api/zones` | signed-in user |
+| `GET /api/admin/cars?status=`, `GET /api/admin/cars/{id}`, `PUT …/service`, `POST …/commands/{Unlock,Lock,EnableEngine,DisableEngine}` | admin |
+
+## Cars and the map (step 2)
+
+- **Demo fleet:** in Development the API applies migrations and seeds 25 cars around Bishkek
+  (Kia Rio, Camry, BYD Dolphin, …), the operating zone over central Bishkek and two no-parking zones
+  (Ala-Too Square, Osh Bazaar). Two cars start in service mode. Controlled by `Fleet:SeedDemoFleet`.
+- **Telemetry:** every 5 seconds `TelemetrySyncService` asks `ICarGateway` for each car's position,
+  fuel and lock state and stores it in Postgres. Map queries then never wait for the cars.
+  A car that stops reporting is marked `Offline` and hidden from customers until it reports again.
+- **Nearby search** is a PostGIS query (`ST_DWithin` / `ST_Distance` on a `geography` column with a GiST index):
+  only `Available` cars, nearest first.
+- **Mobile:** the Map tab shows free cars (colour = class, label = fuel/battery %), the zones,
+  and your location; tap a car for its card (model, plate, fuel, range, walking time).
+  The list refreshes every 15 s and follows the visible map area. Booking comes in step 3.
+- **Admin:** the Fleet page shows every car coloured by status, refreshes every 5 s, filters by status,
+  and lets an operator lock/unlock, immobilise, and take a car out for service.
+- **Maps are free:** MapLibre (mobile: `@maplibre/maplibre-react-native`, admin: `maplibre-gl`) with
+  [OpenFreeMap](https://openfreemap.org) OpenStreetMap tiles. No Google account or API key is needed.
 
 ## Hardware-free by design
 
@@ -57,7 +77,7 @@ docker compose up -d
 
 # 2. Backend (http://localhost:5080, Swagger at /swagger)
 cd backend
-dotnet ef database update -p src/Carsharing.Infrastructure -s src/Carsharing.Api
+# (in Development, migrations are applied and the demo fleet is seeded on startup)
 dotnet run --project src/Carsharing.Api
 
 # 3. Admin panel (http://localhost:5173)
@@ -70,7 +90,7 @@ copy .env.example .env   # then put your PC's LAN IP in it
 npx expo start
 ```
 
-`react-native-maps`, the camera and location modules need a **development build**
+The map (MapLibre), camera and location modules need a **development build**
 (`npx expo run:android` or `npx eas-cli@latest build --profile development`), not Expo Go.
 
 Local service ports: Postgres `5433`, S3 storage `9000`.
@@ -84,9 +104,9 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 ## Roadmap
 
 1. ✅ Auth (phone + SMS code), profile, document upload, admin verification
-2. Cars, zones, map of available cars
+2. ✅ Cars, zones, map of available cars, admin fleet map
 3. Rental state machine: reserve → inspection → driving → parked → completed
 4. Pricing and billing (fake payments)
 5. Real-time updates (SignalR), push notifications
-6. Admin panel: fleet map, users, rentals
+6. Admin panel: rentals, customers, reports
 7. Fines, damage reports, trip history

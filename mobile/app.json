@@ -41,7 +41,14 @@
           "photosPermission": "Allow Carsharing to pick photos of your ID card and driver's licence.",
           "microphonePermission": false
         }
-      ]
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Carsharing to use your location to show the cars closest to you."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
     ],
     "experiments": {
       "typedRoutes": true,

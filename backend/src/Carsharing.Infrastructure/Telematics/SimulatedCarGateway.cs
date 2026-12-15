@@ -4,18 +4,29 @@ using Carsharing.Application.Abstractions;
 namespace Carsharing.Infrastructure.Telematics;
 
 /// <summary>
-/// In-memory stand-in for real telematics boxes. Each car is created on first use,
-/// parked somewhere in central Bishkek. Replace with a Teltonika/MQTT gateway later.
+/// In-memory stand-in for real telematics boxes. Cars are "installed" with <see cref="Place"/>
+/// (on startup, from the database); a car it doesn't know about behaves like an offline box.
+/// Replace with a Teltonika/MQTT gateway later.
 /// </summary>
-public class SimulatedCarGateway : ICarGateway
+public class SimulatedCarGateway(TimeProvider clock) : ICarGateway
 {
-    private static readonly (double Lat, double Lon) BishkekCenter = (42.8746, 74.5698);
-
     private readonly ConcurrentDictionary<string, CarTelemetry> _cars = new();
+
+    public void Place(string telematicsId, double latitude, double longitude, int energyLevel, int odometerKm,
+        bool isLocked = true, bool isEngineEnabled = false)
+    {
+        _cars[telematicsId] = new CarTelemetry(
+            telematicsId, latitude, longitude, energyLevel, odometerKm,
+            isLocked, isEngineEnabled, DoorsClosed: true, Timestamp: Now);
+    }
+
+    /// <summary>Simulates a box losing power or signal.</summary>
+    public bool Remove(string telematicsId) => _cars.TryRemove(telematicsId, out _);
 
     public Task<CarCommandResult> SendCommandAsync(string telematicsId, CarCommand command, CancellationToken ct = default)
     {
-        var current = GetOrCreate(telematicsId);
+        if (!_cars.TryGetValue(telematicsId, out var current))
+            return Task.FromResult(new CarCommandResult(false, "The car is offline."));
 
         var updated = command switch
         {
@@ -30,27 +41,13 @@ public class SimulatedCarGateway : ICarGateway
         if (updated is null)
             return Task.FromResult(new CarCommandResult(false, $"Command {command} rejected by car"));
 
-        _cars[telematicsId] = updated with { Timestamp = DateTime.UtcNow };
+        _cars[telematicsId] = updated;
         return Task.FromResult(new CarCommandResult(true));
     }
 
-    public Task<CarTelemetry?> GetTelemetryAsync(string telematicsId, CancellationToken ct = default)
-        => Task.FromResult<CarTelemetry?>(GetOrCreate(telematicsId));
+    /// <summary>Returns the car's state as if it had just reported in, or null when the car is offline.</summary>
+    public Task<CarTelemetry?> GetTelemetryAsync(string telematicsId, CancellationToken ct = default) =>
+        Task.FromResult(_cars.TryGetValue(telematicsId, out var car) ? car with { Timestamp = Now } : null);
 
-    private CarTelemetry GetOrCreate(string telematicsId) =>
-        _cars.GetOrAdd(telematicsId, id =>
-        {
-            // string.GetHashCode() changes every run, so derive a stable seed to keep cars in place across restarts.
-            var rnd = new Random(id.Aggregate(17, (hash, ch) => unchecked(hash * 31 + ch)));
-            return new CarTelemetry(
-                TelematicsId: id,
-                Latitude: BishkekCenter.Lat + (rnd.NextDouble() - 0.5) * 0.06,
-                Longitude: BishkekCenter.Lon + (rnd.NextDouble() - 0.5) * 0.08,
-                EnergyLevel: rnd.Next(40, 100),
-                OdometerKm: rnd.Next(5_000, 80_000),
-                IsLocked: true,
-                IsEngineEnabled: false,
-                DoorsClosed: true,
-                Timestamp: DateTime.UtcNow);
-        });
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
 }

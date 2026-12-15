@@ -1,27 +1,25 @@
-using Carsharing.Application.Abstractions;
-using Carsharing.Domain.Users;
+using Carsharing.Application.Features.Cars;
+using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Carsharing.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = nameof(UserRole.Admin))]
-[Route("api/cars")]
-public class CarsController(ICarGateway carGateway) : ControllerBase
+[Authorize]
+[Route("api")]
+public class CarsController(ISender sender) : ControllerBase
 {
-    /// <summary>Temporary endpoint to poke the car simulator until rentals are implemented.</summary>
-    [HttpGet("{telematicsId}/telemetry")]
-    public async Task<ActionResult<CarTelemetry>> GetTelemetry(string telematicsId, CancellationToken ct)
-    {
-        var telemetry = await carGateway.GetTelemetryAsync(telematicsId, ct);
-        return telemetry is null ? NotFound() : Ok(telemetry);
-    }
+    /// <summary>Available cars near a point, nearest first.</summary>
+    [HttpGet("cars")]
+    public Task<List<CarDto>> GetNearby(
+        [FromQuery] double lat, [FromQuery] double lng, [FromQuery] int radius = 5_000, CancellationToken ct = default) =>
+        sender.Send(new GetNearbyCarsQuery(lat, lng, radius), ct);
 
-    [HttpPost("{telematicsId}/commands/{command}")]
-    public async Task<ActionResult<CarCommandResult>> SendCommand(string telematicsId, CarCommand command, CancellationToken ct)
-    {
-        var result = await carGateway.SendCommandAsync(telematicsId, command, ct);
-        return result.Success ? Ok(result) : Conflict(result);
-    }
+    [HttpGet("cars/{id:guid}")]
+    public Task<CarDto> Get(Guid id, CancellationToken ct) => sender.Send(new GetCarQuery(id), ct);
+
+    /// <summary>Operating area and no-parking zones, for drawing on the map.</summary>
+    [HttpGet("zones")]
+    public Task<List<ZoneDto>> GetZones(CancellationToken ct) => sender.Send(new GetZonesQuery(), ct);
 }

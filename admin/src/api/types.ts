@@ -82,3 +82,46 @@ export const STATUS_LABELS: Record<VerificationStatus, string> = {
   Approved: 'Approved',
   Rejected: 'Rejected',
 }
+
+export type CarStatus = 'Available' | 'Reserved' | 'InRental' | 'Service' | 'Offline'
+export type CarClass = 'Economy' | 'Comfort' | 'Electric'
+export type CarCommand = 'Unlock' | 'Lock' | 'EnableEngine' | 'DisableEngine'
+
+export const CAR_STATUSES: CarStatus[] = ['Available', 'Reserved', 'InRental', 'Service', 'Offline']
+
+export const CAR_STATUS_LABELS: Record<CarStatus, string> = {
+  Available: 'Available',
+  Reserved: 'Reserved',
+  InRental: 'In rental',
+  Service: 'Service',
+  Offline: 'Offline',
+}
+
+export interface AdminCar {
+  id: string
+  plateNumber: string
+  make: string
+  model: string
+  year: number
+  color: string
+  class: CarClass
+  isElectric: boolean
+  status: CarStatus
+  telematicsId: string
+  energyLevel: number
+  estimatedRangeKm: number
+  odometerKm: number
+  isLocked: boolean
+  isEngineEnabled: boolean
+  latitude: number
+  longitude: number
+  lastSeenAt: string | null
+}
+
+export interface Zone {
+  id: string
+  name: string
+  type: 'Operating' | 'NoParking'
+  /** [longitude, latitude] pairs, closed ring. */
+  outline: [number, number][]
+}

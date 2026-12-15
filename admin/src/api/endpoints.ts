@@ -1,14 +1,17 @@
 import { clearSession, getSession, setSession } from '../auth/session'
 import { api, request } from './client'
 import type {
+  AdminCar,
   AdminUserDetails,
   AdminUserListItem,
   AuthResponse,
+  CarCommand,
   DocumentType,
   PagedResult,
   RequestOtpResponse,
   User,
   VerificationStatus,
+  Zone,
 } from './types'
 
 export const requestOtp = (phoneNumber: string) =>
@@ -51,3 +54,13 @@ export async function getDocumentBlob(userId: string, type: DocumentType) {
   const response = await request(`/api/admin/users/${userId}/documents/${type}`)
   return response.blob()
 }
+
+export const getFleet = () => api<AdminCar[]>('/api/admin/cars')
+
+export const getZones = () => api<Zone[]>('/api/zones')
+
+export const setServiceMode = (id: string, inService: boolean) =>
+  api<AdminCar>(`/api/admin/cars/${id}/service`, { method: 'PUT', body: { inService } })
+
+export const sendCarCommand = (id: string, command: CarCommand) =>
+  api<AdminCar>(`/api/admin/cars/${id}/commands/${command}`, { method: 'POST' })
