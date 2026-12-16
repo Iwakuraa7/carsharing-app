@@ -27,6 +27,7 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Car> Cars => Set<Car>();
     public DbSet<Rental> Rentals => Set<Rental>();
+    public DbSet<RentalEvent> RentalEvents => Set<RentalEvent>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -61,6 +62,7 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
             e.Property(r => r.Status).IsConcurrencyToken();
             e.Property(r => r.PaymentStatus).IsConcurrencyToken();
         });
+        modelBuilder.Entity<RentalEvent>().Property(x => x.Id).ValueGeneratedNever(); // same as AppDbContext
         modelBuilder.Entity<PaymentCard>().Ignore(c => c.Label);
         modelBuilder.Entity<Payment>().Ignore(p => p.IsMoneyIn);
         modelBuilder.Entity<Zone>().Property(z => z.Area).HasConversion(Wkt<Polygon>());

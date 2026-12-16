@@ -5,9 +5,12 @@ import { signOut } from './api/endpoints'
 import { useLive, useLiveUpdates } from './api/live'
 import { useSession } from './auth/session'
 import { formatPhone } from './format'
+import { CustomersPage } from './pages/CustomersPage'
 import { LoginPage } from './pages/LoginPage'
 import { PaymentsPage } from './pages/PaymentsPage'
+import { RentalDetailPage } from './pages/RentalDetailPage'
 import { RentalsPage } from './pages/RentalsPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { UserDetailPage } from './pages/UserDetailPage'
 import { UsersPage } from './pages/UsersPage'
 
@@ -44,7 +47,9 @@ export default function App() {
         <nav>
           <NavLink to="/fleet">Fleet</NavLink>
           <NavLink to="/rentals">Rentals</NavLink>
+          <NavLink to="/customers">Customers</NavLink>
           <NavLink to="/payments">Payments</NavLink>
+          <NavLink to="/reports">Reports</NavLink>
           <NavLink to="/users">Verification</NavLink>
         </nav>
         <span className="spacer" />
@@ -65,6 +70,9 @@ export default function App() {
             }
           />
           <Route path="/rentals" element={<RentalsPage />} />
+          <Route path="/rentals/:id" element={<RentalDetailPage />} />
+          <Route path="/customers" element={<CustomersPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/users/:id" element={<UserDetailPage />} />

@@ -14,6 +14,11 @@ public class FleetSettings
     /// <summary>Seed the demo zones and cars into an empty database on startup.</summary>
     public bool SeedDemoFleet { get; set; }
 
+    /// <summary>Also seed weeks of past trips by demo customers (development), for the reports. Runs once.</summary>
+    public bool SeedDemoHistory { get; set; }
+
+    public int DemoHistoryDays { get; set; } = 45;
+
     public int TelemetrySyncSeconds { get; set; } = 5;
 }
 

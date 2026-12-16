@@ -20,6 +20,9 @@ export interface User {
   rejectionReason: string | null;
   uploadedDocuments: DocumentType[];
   missingDocuments: DocumentType[];
+  /** An operator stopped this account from booking (a running trip can still be finished). */
+  isBlocked: boolean;
+  blockReason: string | null;
 }
 
 export interface AuthResponse {

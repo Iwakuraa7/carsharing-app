@@ -17,6 +17,7 @@ public interface IApplicationDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<Car> Cars { get; }
     DbSet<Rental> Rentals { get; }
+    DbSet<RentalEvent> RentalEvents { get; }
     DbSet<Zone> Zones { get; }
     DbSet<PaymentCard> PaymentCards { get; }
     DbSet<Payment> Payments { get; }

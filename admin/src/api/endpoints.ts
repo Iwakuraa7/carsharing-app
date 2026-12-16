@@ -4,13 +4,19 @@ import type {
   AdminCar,
   AdminPayment,
   AdminRental,
+  AdminRentalDetail,
   AdminUserDetails,
   AdminUserListItem,
   AuthResponse,
   CarCommand,
+  CustomerDetails,
+  CustomerFilter,
+  CustomerListItem,
+  CustomerSort,
   DocumentType,
   PagedResult,
   RentalFilter,
+  Report,
   RequestOtpResponse,
   User,
   VerificationStatus,
@@ -87,4 +93,50 @@ export function getPayments(options: { rentalId?: string; failedOnly?: boolean; 
   })
   if (options.rentalId) query.set('rentalId', options.rentalId)
   return api<PagedResult<AdminPayment>>(`/api/admin/payments?${query}`)
+}
+
+export const getRental = (id: string) => api<AdminRentalDetail>(`/api/admin/rentals/${id}`)
+
+// ---- Customers ----
+
+export function getCustomers(params: {
+  search?: string
+  filter: CustomerFilter
+  sort: CustomerSort
+  page: number
+  pageSize: number
+}) {
+  const query = new URLSearchParams({
+    filter: params.filter,
+    sort: params.sort,
+    page: String(params.page),
+    pageSize: String(params.pageSize),
+  })
+  if (params.search) query.set('search', params.search)
+  return api<PagedResult<CustomerListItem>>(`/api/admin/customers?${query}`)
+}
+
+export const getCustomer = (id: string) => api<CustomerDetails>(`/api/admin/customers/${id}`)
+
+export const blockCustomer = (id: string, reason: string) =>
+  api<CustomerDetails>(`/api/admin/customers/${id}/block`, { method: 'POST', body: { reason } })
+
+export const unblockCustomer = (id: string) =>
+  api<CustomerDetails>(`/api/admin/customers/${id}/unblock`, { method: 'POST' })
+
+// ---- Reports ----
+
+/** @param from first day, "YYYY-MM-DD" (Bishkek) @param to last day, inclusive */
+export const getReport = (from: string, to: string) =>
+  api<Report>(`/api/admin/reports?${new URLSearchParams({ from, to })}`)
+
+/** Downloads the rentals CSV (it needs the auth header, so it can't be a plain link). */
+export async function downloadRentalsCsv(from: string, to: string) {
+  const response = await request(`/api/admin/reports/rentals.csv?${new URLSearchParams({ from, to })}`)
+  const blob = await response.blob()
+  const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1]
+  const url = URL.createObjectURL(blob)
+  const link = Object.assign(document.createElement('a'), { href: url, download: name ?? `rentals-${from}-${to}.csv` })
+  link.click()
+  URL.revokeObjectURL(url)
 }

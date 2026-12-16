@@ -32,6 +32,11 @@ public class User
 
     public DateTime CreatedAt { get; set; }
 
+    /// <summary>Set by an operator (unpaid damage, fraud, dangerous driving). A blocked customer can't book.</summary>
+    public DateTime? BlockedAt { get; set; }
+    public string? BlockReason { get; set; }
+    public bool IsBlocked => BlockedAt is not null;
+
     public List<UserDocument> Documents { get; set; } = [];
 
     /// <summary>Profile and documents can be changed only before submitting or after a rejection.</summary>
@@ -111,6 +116,20 @@ public class User
         VerificationStatus = VerificationStatus.Rejected;
         RejectionReason = reason.Trim();
         ReviewedAt = now;
+    }
+
+    public void Block(string reason, DateTime now)
+    {
+        if (Role != UserRole.Customer) throw new DomainException("Only customer accounts can be blocked.");
+        if (string.IsNullOrWhiteSpace(reason)) throw new DomainException("Say why the account is blocked.");
+        BlockedAt ??= now;
+        BlockReason = reason.Trim();
+    }
+
+    public void Unblock()
+    {
+        BlockedAt = null;
+        BlockReason = null;
     }
 
     public int AgeOn(DateOnly date)

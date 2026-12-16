@@ -31,6 +31,7 @@ import { Notice } from '@/components/ui/notice';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUserLocation } from '@/hooks/use-user-location';
+import { useSession } from '@/auth/session';
 import { confirm } from '@/utils/confirm';
 import { BISHKEK_CENTER, distanceMeters, type LngLat } from '@/utils/geo';
 
@@ -110,6 +111,7 @@ export default function MapScreen() {
       }
     : null;
   const openPayment = () => router.navigate('/account');
+  const blockReason = useSession((state) => (state.user?.isBlocked ? (state.user.blockReason ?? '') : null));
   const cars = useQuery({
     queryKey: ['cars', area.center[0], area.center[1], area.radius],
     queryFn: () => getNearbyCars(area.center[1], area.center[0], area.radius),
@@ -234,6 +236,13 @@ export default function MapScreen() {
               <ThemedText type="smallBold">{carsLabel(carList.length)}</ThemedText>
             )}
           </View>
+        )}
+        {blockReason !== null && !rental && (
+          <Notice
+            tone="danger"
+            title="Your account is blocked"
+            message={`${blockReason} You can't book cars until support unblocks it.`.trim()}
+          />
         )}
         {cars.isError && !rental && <Notice tone="danger" message={errorMessage(cars.error)} />}
         {location.status === 'denied' && (

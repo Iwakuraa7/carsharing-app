@@ -131,7 +131,7 @@ public class EndRentalByOperatorHandler(
         if (rental.Status is RentalStatus.Reserved or RentalStatus.Inspection)
             rental.Cancel(car, CancellationReason.ByOperator, ops.Now);
         else
-            rental.Complete(car, ops.Now);
+            rental.Complete(car, ops.Now, RentalActor.Operator);
 
         await ops.SaveAsync("The rental changed while you were ending it. Refresh and try again.", ct);
         push.Enqueue(rental.UserId, Notices.EndedByOperator(rental, car));
@@ -139,5 +139,94 @@ public class EndRentalByOperatorHandler(
 
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == rental.UserId, ct);
         return AdminRentalDto.From(rental, car, user, ops.Now);
+    }
+}
+
+// ---- One rental, in full ----
+
+public record RentalEventDto(RentalEventType Type, RentalActor Actor, DateTime At, double? Latitude, double? Longitude, int? OdometerKm);
+
+/// <summary>A rental with everything an operator needs to answer "why was I charged this?".</summary>
+public record AdminRentalDetailDto(
+    AdminRentalDto Rental,
+    CarClass CarClass,
+    DateTime ReservationExpiresAt,
+    int InspectionSeconds,
+    int DrivingSeconds,
+    int ParkingSeconds,
+    int FreeInspectionMinutes,
+    long DrivingRateTyiynPerMinute,
+    long ParkingRateTyiynPerMinute,
+    int? StartOdometerKm,
+    int? EndOdometerKm,
+    double? StartLatitude,
+    double? StartLongitude,
+    double? EndLatitude,
+    double? EndLongitude,
+    IReadOnlyList<RentalEventDto> Events,
+    IReadOnlyList<Payments.AdminPaymentDto> Payments);
+
+public record GetRentalDetailQuery(Guid Id) : IRequest<AdminRentalDetailDto>;
+
+public class GetRentalDetailHandler(IApplicationDbContext db, TimeProvider clock)
+    : IRequestHandler<GetRentalDetailQuery, AdminRentalDetailDto>
+{
+    public async Task<AdminRentalDetailDto> Handle(GetRentalDetailQuery request, CancellationToken ct)
+    {
+        var rental = await db.Rentals.AsNoTracking().FirstOrDefaultAsync(r => r.Id == request.Id, ct)
+                     ?? throw new NotFoundException("Rental not found.");
+        var car = await db.Cars.AsNoTracking().FirstAsync(c => c.Id == rental.CarId, ct);
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == rental.UserId, ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+
+        var events = await db.RentalEvents.AsNoTracking()
+            .Where(e => e.RentalId == rental.Id)
+            .OrderBy(e => e.At).ThenBy(e => e.Type)
+            .Select(e => new RentalEventDto(e.Type, e.Actor, e.At, e.Latitude, e.Longitude, e.OdometerKm))
+            .ToListAsync(ct);
+        if (events.Count == 0) events = Reconstruct(rental); // rentals from before the event log existed
+
+        var payments = await new Payments.GetPaymentsHandler(db)
+            .Handle(new Payments.GetPaymentsQuery(rental.Id, PageSize: 200), ct);
+
+        return new AdminRentalDetailDto(
+            AdminRentalDto.From(rental, car, user, now),
+            car.Class,
+            rental.ReservationExpiresAt,
+            rental.InspectionSecondsAt(now),
+            rental.DrivingSecondsAt(now),
+            rental.ParkingSecondsAt(now),
+            rental.FreeInspectionMinutes,
+            rental.DrivingRateTyiynPerMinute,
+            rental.ParkingRateTyiynPerMinute,
+            rental.StartOdometerKm,
+            rental.EndOdometerKm,
+            rental.StartLocation?.Y,
+            rental.StartLocation?.X,
+            rental.EndLocation?.Y,
+            rental.EndLocation?.X,
+            events,
+            payments.Items.OrderBy(p => p.CreatedAt).ToList());
+    }
+
+    /// <summary>The main steps, from the rental's own timestamps (parking pauses can't be recovered).</summary>
+    private static List<RentalEventDto> Reconstruct(Rental r)
+    {
+        var list = new List<RentalEventDto> { new(RentalEventType.Reserved, RentalActor.Customer, r.ReservedAt, null, null, null) };
+        if (r.InspectionStartedAt is { } inspection)
+            list.Add(new(RentalEventType.InspectionStarted, RentalActor.Customer, inspection,
+                r.StartLocation?.Y, r.StartLocation?.X, r.StartOdometerKm));
+        if (r.DrivingStartedAt is { } driving)
+            list.Add(new(RentalEventType.DrivingStarted, RentalActor.Customer, driving, null, null, null));
+        if (r.EndedAt is { } ended)
+            list.Add(new(r.Status == RentalStatus.Completed ? RentalEventType.Completed : RentalEventType.Cancelled,
+                r.CancellationReason switch
+                {
+                    CancellationReason.ByOperator => RentalActor.Operator,
+                    CancellationReason.ReservationExpired => RentalActor.System,
+                    _ => RentalActor.Customer
+                },
+                ended, r.EndLocation?.Y, r.EndLocation?.X, r.EndOdometerKm));
+        return list;
     }
 }

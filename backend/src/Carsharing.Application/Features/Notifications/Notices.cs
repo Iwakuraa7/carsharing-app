@@ -47,6 +47,16 @@ public static class Notices
         $"{Money.Format(amountTyiyn)} is on its way back to your card. Banks take up to a few days to show it.",
         ForRental(rental, "refund"));
 
+    public static PushMessage AccountBlocked(string reason) => new(
+        "Your account is blocked",
+        $"{reason} You can't book cars until support unblocks it.",
+        new Dictionary<string, string> { ["kind"] = "account_blocked" });
+
+    public static PushMessage AccountUnblocked() => new(
+        "Your account is active again",
+        "You can book cars again. Drive safe!",
+        new Dictionary<string, string> { ["kind"] = "account_unblocked" });
+
     public static PushMessage AccountApproved() => new(
         "You're approved!",
         "Your documents have been checked. Find a car nearby and start driving.",

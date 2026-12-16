@@ -11,10 +11,13 @@ export const formatDateTime = (iso: string | null) => (iso ? dateTime.format(new
 /** "1998-05-20" -> "20.05.1998" */
 export const formatDate = (iso: string | null) => (iso ? dateOnly.format(new Date(`${iso}T00:00:00Z`)) : '—')
 
-/** 39000 tyiyn -> "390 som", 1850 -> "18.50 som" */
+const wholeSom = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
+const exactSom = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** 39000 tyiyn -> "390 som", 1850 -> "18,50 som", 15297301 -> "152 973,01 som" */
 export function formatSom(tyiyn: number) {
   const som = tyiyn / 100
-  return `${Number.isInteger(som) ? som : som.toFixed(2)} som`
+  return `${(Number.isInteger(som) ? wholeSom : exactSom).format(som)} som`
 }
 
 /** 75 -> "1:15", 3725 -> "1:02:05" */

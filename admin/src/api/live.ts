@@ -60,14 +60,20 @@ export function useLiveUpdates(enabled: boolean) {
     let retry: ReturnType<typeof setTimeout> | undefined
 
     hub.on('carsChanged', (cars: CarLive[]) => mergeCars(queryClient, cars))
-    hub.on('rentalChanged', () => {
+    hub.on('rentalChanged', (event: { rentalId: string; userId: string }) => {
       queryClient.invalidateQueries({ queryKey: ['rentals'] })
+      queryClient.invalidateQueries({ queryKey: ['rental', event.rentalId] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
+      queryClient.invalidateQueries({ queryKey: ['customer', event.userId] })
+      queryClient.invalidateQueries({ queryKey: ['report'] })
       queryClient.invalidateQueries({ queryKey: ['payments'] })
       queryClient.invalidateQueries({ queryKey: ['fleet'] }) // who has which car
     })
     hub.on('accountChanged', (event: { userId: string }) => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
       queryClient.invalidateQueries({ queryKey: ['user', event.userId] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
+      queryClient.invalidateQueries({ queryKey: ['customer', event.userId] })
     })
 
     hub.onreconnecting(() => setConnected(false))

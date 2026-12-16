@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
 import { useLive } from '../api/live'
@@ -32,6 +32,11 @@ export function RentalsPage() {
   const page = Number(params.get('page') ?? '1')
   const queryClient = useQueryClient()
   const live = useLive()
+  const navigate = useNavigate()
+  // A click anywhere on a row opens the rental, except on its links and buttons.
+  const openRow = (e: React.MouseEvent, id: string) => {
+    if (!(e.target as HTMLElement).closest('a, button')) navigate(`/rentals/${id}`)
+  }
 
   const rentals = useQuery({
     queryKey: ['rentals', filter, page],
@@ -133,7 +138,7 @@ export function RentalsPage() {
           </thead>
           <tbody>
             {rentals.data?.items.map((r) => (
-              <tr key={r.id}>
+              <tr key={r.id} className="clickable" onClick={(e) => openRow(e, r.id)}>
                 <td>
                   <Link to={`/users/${r.userId}`}>{r.userName ?? formatPhone(r.userPhone)}</Link>
                   {r.userName && <div className="muted small">{formatPhone(r.userPhone)}</div>}

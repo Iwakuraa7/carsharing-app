@@ -378,6 +378,43 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.ToTable("Rentals");
                 });
 
+            modelBuilder.Entity("Carsharing.Domain.Rentals.RentalEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<int?>("OdometerKm")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RentalId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RentalId", "At");
+
+                    b.ToTable("RentalEvents");
+                });
+
             modelBuilder.Entity("Carsharing.Domain.Users.OtpCode", b =>
                 {
                     b.Property<Guid>("Id")
@@ -451,6 +488,13 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("BlockReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -607,6 +651,15 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Carsharing.Domain.Rentals.RentalEvent", b =>
+                {
+                    b.HasOne("Carsharing.Domain.Rentals.Rental", null)
+                        .WithMany("Events")
+                        .HasForeignKey("RentalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Carsharing.Domain.Users.RefreshToken", b =>
                 {
                     b.HasOne("Carsharing.Domain.Users.User", null)
@@ -623,6 +676,11 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Carsharing.Domain.Rentals.Rental", b =>
+                {
+                    b.Navigation("Events");
                 });
 
             modelBuilder.Entity("Carsharing.Domain.Users.User", b =>

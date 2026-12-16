@@ -19,6 +19,8 @@ export interface User {
   rejectionReason: string | null
   uploadedDocuments: DocumentType[]
   missingDocuments: DocumentType[]
+  isBlocked: boolean
+  blockReason: string | null
 }
 
 export interface AuthResponse {
@@ -216,4 +218,163 @@ export interface AdminPayment {
   cardLabel: string | null
   error: string | null
   note: string | null
+}
+// ---- Rental detail ----
+
+export type RentalEventType =
+  | 'Reserved'
+  | 'InspectionStarted'
+  | 'DrivingStarted'
+  | 'Parked'
+  | 'DrivingResumed'
+  | 'Completed'
+  | 'Cancelled'
+export type RentalActor = 'Customer' | 'Operator' | 'System'
+
+export const RENTAL_EVENT_LABELS: Record<RentalEventType, string> = {
+  Reserved: 'Booked',
+  InspectionStarted: 'Unlocked for inspection',
+  DrivingStarted: 'Trip started',
+  Parked: 'Parked',
+  DrivingResumed: 'Driving again',
+  Completed: 'Trip finished',
+  Cancelled: 'Cancelled',
+}
+
+export interface RentalEvent {
+  type: RentalEventType
+  actor: RentalActor
+  at: string
+  latitude: number | null
+  longitude: number | null
+  odometerKm: number | null
+}
+
+export interface AdminRentalDetail {
+  rental: AdminRental
+  carClass: CarClass
+  reservationExpiresAt: string
+  inspectionSeconds: number
+  drivingSeconds: number
+  parkingSeconds: number
+  freeInspectionMinutes: number
+  drivingRateTyiynPerMinute: number
+  parkingRateTyiynPerMinute: number
+  startOdometerKm: number | null
+  endOdometerKm: number | null
+  startLatitude: number | null
+  startLongitude: number | null
+  endLatitude: number | null
+  endLongitude: number | null
+  events: RentalEvent[]
+  payments: AdminPayment[]
+}
+
+// ---- Customers ----
+
+export type CustomerFilter = 'All' | 'Verified' | 'Pending' | 'WithDebt' | 'Blocked'
+export type CustomerSort = 'Newest' | 'MostTrips' | 'MostSpent' | 'LastTrip'
+
+export interface CustomerListItem {
+  id: string
+  phoneNumber: string
+  fullName: string | null
+  verificationStatus: VerificationStatus
+  isBlocked: boolean
+  createdAt: string
+  trips: number
+  spentTyiyn: number
+  debtTyiyn: number
+  lastTripAt: string | null
+}
+
+export interface CustomerStats {
+  trips: number
+  cancelledBookings: number
+  spentTyiyn: number
+  refundedTyiyn: number
+  debtTyiyn: number
+  drivingSeconds: number
+  distanceKm: number
+  firstTripAt: string | null
+  lastTripAt: string | null
+}
+
+export interface CustomerCard {
+  id: string
+  label: string
+  expMonth: number
+  expYear: number
+  isDefault: boolean
+  createdAt: string
+  removedAt: string | null
+}
+
+export interface CustomerDetails {
+  id: string
+  phoneNumber: string
+  fullName: string | null
+  verificationStatus: VerificationStatus
+  createdAt: string
+  isBlocked: boolean
+  blockReason: string | null
+  blockedAt: string | null
+  phones: number
+  stats: CustomerStats
+  cards: CustomerCard[]
+  rentals: AdminRental[]
+}
+
+// ---- Reports ----
+
+export interface ReportTotals {
+  trips: number
+  cancelled: number
+  revenueTyiyn: number
+  refundsTyiyn: number
+  avgTripSeconds: number
+  avgTripPriceTyiyn: number
+  distanceKm: number
+  newCustomers: number
+  activeCustomers: number
+  utilizationPercent: number
+}
+
+export interface ReportDay {
+  date: string
+  trips: number
+  cancelled: number
+  revenueTyiyn: number
+  newCustomers: number
+}
+
+export interface ReportClass {
+  class: CarClass
+  cars: number
+  trips: number
+  revenueTyiyn: number
+  avgTripPriceTyiyn: number
+}
+
+export interface ReportCar {
+  carId: string
+  plateNumber: string
+  model: string
+  class: CarClass
+  trips: number
+  rentedSeconds: number
+  revenueTyiyn: number
+  utilizationPercent: number
+}
+
+export interface Report {
+  from: string
+  to: string
+  totals: ReportTotals
+  previous: ReportTotals
+  outstandingDebtTyiyn: number
+  days: ReportDay[]
+  tripStartsByHour: number[]
+  classes: ReportClass[]
+  cars: ReportCar[]
 }

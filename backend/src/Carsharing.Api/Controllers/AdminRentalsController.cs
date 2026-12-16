@@ -21,6 +21,11 @@ public class AdminRentalsController(ISender sender) : ControllerBase
         CancellationToken ct = default) =>
         sender.Send(new GetRentalsQuery(filter, page, pageSize), ct);
 
+    /// <summary>One rental with its timeline and payments.</summary>
+    [HttpGet("{id:guid}")]
+    public Task<AdminRentalDetailDto> GetOne(Guid id, CancellationToken ct) =>
+        sender.Send(new GetRentalDetailQuery(id), ct);
+
     /// <summary>End a rental on the customer's behalf (no zone check). The car is locked and immobilised.</summary>
     [HttpPost("{id:guid}/end")]
     public Task<AdminRentalDto> End(Guid id, CancellationToken ct) =>

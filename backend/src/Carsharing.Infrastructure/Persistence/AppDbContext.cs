@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Car> Cars => Set<Car>();
     public DbSet<Rental> Rentals => Set<Rental>();
+    public DbSet<RentalEvent> RentalEvents => Set<RentalEvent>();
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -33,6 +34,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(u => u.PhoneNumber).HasMaxLength(20);
             e.Property(u => u.FullName).HasMaxLength(150);
             e.Property(u => u.RejectionReason).HasMaxLength(500);
+            e.Property(u => u.BlockReason).HasMaxLength(500);
             e.Property(u => u.Role).HasConversion<string>().HasMaxLength(20);
             e.Property(u => u.VerificationStatus).HasConversion<string>().HasMaxLength(20);
             e.HasMany(u => u.Documents).WithOne().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -129,6 +131,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(p => p.Note).HasMaxLength(300);
             e.Ignore(p => p.IsMoneyIn);
             e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<RentalEvent>(e =>
+        {
+            // Steps are added to a rental that is already tracked; with a pre-set key EF would otherwise
+            // take them for existing rows and update instead of insert.
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => new { x.RentalId, x.At });
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Actor).HasConversion<string>().HasMaxLength(20);
+            e.HasOne<Rental>().WithMany(r => r.Events).HasForeignKey(x => x.RentalId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PushDevice>(e =>

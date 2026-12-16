@@ -32,6 +32,8 @@ public class ReserveCarHandler(
                    ?? throw new UnauthorizedException("Sign in again.");
         if (user.VerificationStatus != VerificationStatus.Approved)
             throw new ForbiddenException("Your documents haven't been approved yet.");
+        if (user.IsBlocked)
+            throw new ForbiddenException($"Your account is blocked: {user.BlockReason} Contact support to sort it out.");
 
         if (await db.Rentals.AnyAsync(r => r.UserId == userId && Rental.ActiveStatuses.Contains(r.Status), ct))
             throw new ConflictException("You already have an active rental.");

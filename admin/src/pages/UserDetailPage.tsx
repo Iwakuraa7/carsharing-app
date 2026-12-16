@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
-import { approveUser, getUser, rejectUser } from '../api/endpoints'
-import { DOCUMENT_LABELS } from '../api/types'
+import { approveUser, blockCustomer, getCustomer, getUser, rejectUser, unblockCustomer } from '../api/endpoints'
+import { DOCUMENT_LABELS, PAYMENT_STATUS_LABELS, RENTAL_STATUS_LABELS, type CustomerDetails } from '../api/types'
 import { DocumentImage } from '../components/DocumentImage'
 import { StatusBadge } from '../components/StatusBadge'
-import { formatDate, formatDateTime, formatPhone } from '../format'
+import { formatDate, formatDateTime, formatDuration, formatPhone, formatSom } from '../format'
 
 const QUICK_REASONS = [
   'A photo is blurry or has glare — please retake it in good light.',
@@ -25,6 +25,11 @@ export function UserDetailPage() {
   const [rejecting, setRejecting] = useState(false)
 
   const details = useQuery({ queryKey: ['user', id], queryFn: () => getUser(id) })
+  const customer = useQuery({
+    queryKey: ['customer', id],
+    queryFn: () => getCustomer(id),
+    enabled: details.data?.user.role === 'Customer',
+  })
 
   const onReviewed = async () => {
     await queryClient.invalidateQueries({ queryKey: ['users'] })
@@ -43,7 +48,7 @@ export function UserDetailPage() {
 
   return (
     <div className="stack">
-      <Link to="/users" className="small">
+      <Link to={user.role === 'Customer' && !isPending ? '/customers' : '/users'} className="small">
         ← Back to list
       </Link>
 
@@ -52,8 +57,16 @@ export function UserDetailPage() {
           <h1>{user.fullName ?? 'No name yet'}</h1>
           <p className="muted">{formatPhone(user.phoneNumber)}</p>
         </div>
-        <StatusBadge status={user.verificationStatus} />
+        <div className="row">
+          {user.isBlocked && <span className="badge blocked">Blocked</span>}
+          <StatusBadge status={user.verificationStatus} />
+        </div>
       </div>
+
+      {customer.data && <CustomerActivity customer={customer.data} />}
+      {customer.error && <p className="notice danger">{errorMessage(customer.error)}</p>}
+
+      <h2>Profile and documents</h2>
 
       <div className="card">
         <dl className="facts">
@@ -154,5 +167,173 @@ export function UserDetailPage() {
         </div>
       )}
     </div>
+  )
+}
+
+const BLOCK_REASONS = [
+  'Left the car outside the service zone.',
+  'Damaged a car and did not report it.',
+  'Unpaid fines.',
+  'Suspected fraud: someone else drives on this account.',
+]
+
+/** Trips, money, cards and blocking for one customer. */
+function CustomerActivity({ customer }: { customer: CustomerDetails }) {
+  const queryClient = useQueryClient()
+  const [blocking, setBlocking] = useState(false)
+  const [reason, setReason] = useState('')
+
+  const onDone = (updated: CustomerDetails) => {
+    queryClient.setQueryData(['customer', customer.id], updated)
+    queryClient.invalidateQueries({ queryKey: ['user', customer.id] })
+    queryClient.invalidateQueries({ queryKey: ['customers'] })
+    setBlocking(false)
+    setReason('')
+  }
+  const block = useMutation({ mutationFn: () => blockCustomer(customer.id, reason.trim()), onSuccess: onDone })
+  const unblock = useMutation({ mutationFn: () => unblockCustomer(customer.id), onSuccess: onDone })
+  const s = customer.stats
+  const error = block.error ?? unblock.error
+
+  return (
+    <>
+      {customer.isBlocked ? (
+        <div className="notice danger row between wrap">
+          <span>
+            <strong>Blocked</strong> {formatDateTime(customer.blockedAt)}: {customer.blockReason} The customer can't book
+            cars.
+          </span>
+          <button className="btn" disabled={unblock.isPending} onClick={() => unblock.mutate()}>
+            {unblock.isPending ? 'Unblocking…' : 'Unblock'}
+          </button>
+        </div>
+      ) : blocking ? (
+        <div className="card stack">
+          <h2>Block this customer</h2>
+          <p className="muted small">
+            They won't be able to book a car until unblocked. A trip in progress can still be finished.
+          </p>
+          <label className="field">
+            <span>Reason (the customer will see this)</span>
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} autoFocus />
+          </label>
+          <div className="row wrap">
+            {BLOCK_REASONS.map((r) => (
+              <button key={r} type="button" className="chip" onClick={() => setReason(r)}>
+                {r}
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            <button className="btn danger" disabled={block.isPending || !reason.trim()} onClick={() => block.mutate()}>
+              {block.isPending ? 'Blocking…' : 'Block'}
+            </button>
+            <button className="btn ghost" onClick={() => setBlocking(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {error && <p className="notice danger">{errorMessage(error)}</p>}
+
+      <div className="tiles">
+        <div className="tile">
+          <span className="tile-label">Trips</span>
+          <span className="tile-value">{s.trips}</span>
+          <span className="muted small">{s.cancelledBookings} bookings cancelled</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Spent</span>
+          <span className="tile-value">{formatSom(s.spentTyiyn)}</span>
+          <span className="muted small">{s.refundedTyiyn > 0 ? `after ${formatSom(s.refundedTyiyn)} refunded` : 'no refunds'}</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Owes</span>
+          <span className={`tile-value ${s.debtTyiyn > 0 ? 'danger-text' : ''}`}>{formatSom(s.debtTyiyn)}</span>
+          <span className="muted small">{s.debtTyiyn > 0 ? 'cannot book until paid' : 'nothing'}</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Driven</span>
+          <span className="tile-value">{s.distanceKm.toLocaleString('ru-RU')} km</span>
+          <span className="muted small">{formatDuration(s.drivingSeconds)} behind the wheel</span>
+        </div>
+        <div className="tile">
+          <span className="tile-label">Last trip</span>
+          <span className="tile-value small-value">{formatDateTime(s.lastTripAt)}</span>
+          <span className="muted small">first {formatDateTime(s.firstTripAt)}</span>
+        </div>
+      </div>
+
+      <div className="row between">
+        <h2>Trips</h2>
+        {!customer.isBlocked && !blocking && (
+          <button className="btn ghost danger-text" onClick={() => setBlocking(true)}>
+            Block customer…
+          </button>
+        )}
+      </div>
+      <div className="card flush">
+        <table>
+          <thead>
+            <tr>
+              <th>Booked</th>
+              <th>Car</th>
+              <th>Status</th>
+              <th>Time</th>
+              <th className="num">Price</th>
+              <th>Payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            {customer.rentals.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <Link to={`/rentals/${r.id}`}>{formatDateTime(r.reservedAt)}</Link>
+                </td>
+                <td>
+                  {r.carPlate} <span className="muted small">{r.carModel}</span>
+                </td>
+                <td>
+                  <span className={`badge rental-${r.status}`}>{RENTAL_STATUS_LABELS[r.status]}</span>
+                </td>
+                <td>{r.inspectionStartedAt ? formatDuration(r.durationSeconds) : '—'}</td>
+                <td className="num">{formatSom(r.priceTyiyn)}</td>
+                <td>
+                  {r.payment.status !== 'None' && (
+                    <span className={`badge payment-${r.payment.status}`}>{PAYMENT_STATUS_LABELS[r.payment.status]}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+            {customer.rentals.length === 0 && (
+              <tr>
+                <td colSpan={6} className="empty">
+                  No trips yet.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      {customer.rentals.length >= 50 && <p className="muted small">Showing the latest 50.</p>}
+
+      <h2>Cards</h2>
+      {customer.cards.length === 0 ? (
+        <p className="muted">No cards added.</p>
+      ) : (
+        <div className="row wrap">
+          {customer.cards.map((c) => (
+            <span key={c.id} className={`chip static ${c.removedAt ? 'removed' : ''}`}>
+              {c.label} · {String(c.expMonth).padStart(2, '0')}/{String(c.expYear).slice(-2)}
+              {c.isDefault && !c.removedAt && ' · default'}
+              {c.removedAt && ` · removed ${formatDate(c.removedAt.slice(0, 10))}`}
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="muted small">
+        {customer.phones === 0 ? 'No phone gets notifications.' : `Notifications go to ${customer.phones} phone(s).`}
+      </p>
+    </>
   )
 }

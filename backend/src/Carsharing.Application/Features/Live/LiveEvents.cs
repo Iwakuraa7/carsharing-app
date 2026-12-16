@@ -23,7 +23,7 @@ public static class LiveEvents
     /// <summary>A list of <see cref="CarLive"/> to operators: positions and states after each telemetry round.</summary>
     public const string CarsChanged = "carsChanged";
 
-    /// <summary><see cref="AccountChanged"/> to the customer and to operators: documents approved or rejected, etc.</summary>
+    /// <summary><see cref="AccountChanged"/> to the customer and to operators: documents reviewed, account blocked or unblocked.</summary>
     public const string AccountChanged = "accountChanged";
 }
 
@@ -50,4 +50,4 @@ public record CarLive(
         c.EstimatedRangeKm, c.OdometerKm, c.IsLocked, c.IsEngineEnabled, c.LastSeenAt);
 }
 
-public record AccountChanged(Guid UserId, VerificationStatus VerificationStatus);
+public record AccountChanged(Guid UserId, VerificationStatus VerificationStatus, bool IsBlocked = false);

@@ -82,8 +82,9 @@ public sealed class LiveUpdatesInterceptor(ILiveUpdates live, ILogger<LiveUpdate
                         changes.CarStatuses.Add(new CarStatusChanged(c.Id, c.Status));
                     break;
 
-                case User u when !added && Changed(entry, nameof(User.VerificationStatus)):
-                    changes.Accounts.Add(new AccountChanged(u.Id, u.VerificationStatus));
+                case User u when !added && (Changed(entry, nameof(User.VerificationStatus)) ||
+                                            Changed(entry, nameof(User.BlockedAt))):
+                    changes.Accounts.Add(new AccountChanged(u.Id, u.VerificationStatus, u.IsBlocked));
                     break;
             }
         }

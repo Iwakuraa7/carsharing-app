@@ -1,4 +1,5 @@
 using Carsharing.Application.Abstractions;
+using Carsharing.Application.Common.Settings;
 using Carsharing.Infrastructure.Persistence;
 using Carsharing.Infrastructure.Telematics;
 using Microsoft.EntityFrameworkCore;
@@ -14,13 +15,16 @@ namespace Carsharing.Infrastructure.Fleet;
 /// Runs once before the API starts taking requests:
 /// 1. applies migrations (if Database:MigrateOnStartup),
 /// 2. seeds the demo fleet into an empty database (if Fleet:SeedDemoFleet),
-/// 3. "installs" every car into the simulator so it reports telemetry.
+/// 3. seeds past trips by demo customers once (if Fleet:SeedDemoHistory), for the reports,
+/// 4. "installs" every car into the simulator so it reports telemetry.
 /// </summary>
 public class FleetStartupService(
     IServiceScopeFactory scopes,
     ICarGateway gateway,
     IConfiguration configuration,
     IOptions<FleetSettings> options,
+    IOptions<RentalSettings> rentalSettings,
+    TimeProvider clock,
     ILogger<FleetStartupService> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken ct)
@@ -40,6 +44,21 @@ public class FleetStartupService(
                 logger.LogInformation("Seeded the demo fleet");
             }
             await db.SaveChangesAsync(ct);
+        }
+
+        if (options.Value.SeedDemoHistory)
+        {
+            try
+            {
+                var seeded = await DemoHistory.SeedAsync(db, rentalSettings.Value, clock.GetUtcNow().UtcDateTime,
+                    options.Value.DemoHistoryDays, ct);
+                if (seeded > 0) logger.LogInformation("Seeded {Count} past rentals by demo customers", seeded);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Demo data only: the app works without it.
+                logger.LogWarning(ex, "Could not seed the demo history");
+            }
         }
 
         if (gateway is SimulatedCarGateway simulator)

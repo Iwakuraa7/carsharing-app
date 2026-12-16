@@ -11,7 +11,9 @@ public record UserDto(
     VerificationStatus VerificationStatus,
     string? RejectionReason,
     IReadOnlyList<DocumentType> UploadedDocuments,
-    IReadOnlyList<DocumentType> MissingDocuments)
+    IReadOnlyList<DocumentType> MissingDocuments,
+    bool IsBlocked,
+    string? BlockReason)
 {
     /// <summary>Requires <see cref="User.Documents"/> to be loaded.</summary>
     public static UserDto From(User user) => new(
@@ -23,5 +25,7 @@ public record UserDto(
         user.VerificationStatus,
         user.RejectionReason,
         user.Documents.Select(d => d.Type).Order().ToList(),
-        user.MissingDocuments());
+        user.MissingDocuments(),
+        user.IsBlocked,
+        user.BlockReason);
 }

@@ -178,6 +178,49 @@ Nothing in the apps has to poll any more to notice changes made elsewhere.
   To receive them on a phone, give the Expo project an EAS id (`npx eas init` in `mobile/`) and use a
   development build. Expo Go on Android can't receive remote notifications.
 
+## Admin panel: rentals, customers, reports (step 6)
+
+The operator panel now covers the whole business, not just the fleet and verification.
+
+- **Rental detail (`/rentals/:id`, `GET /api/admin/rentals/{id}`):** everything needed to answer "why was I
+  charged this?":
+  - How the price adds up: inspection, driving and parked time at their rates.
+  - A **timeline** of every step: who did it (customer, operator or automatic), when, and where the car was,
+    with its mileage.
+  - Every payment on the rental.
+  - The usual actions: end, charge again, refund.
+
+  The timeline comes from a new `RentalEvents` table, written by the `Rental` methods themselves. Rentals from
+  before it get a timeline rebuilt from their timestamps. Clicking a row on the Rentals page opens the rental.
+- **Customers (`/customers`, `api/admin/customers`):**
+  - Search by name or phone.
+  - Filter: verified, waiting for review, owe money, blocked.
+  - Sort: newest, most trips, spent most, recently active.
+  - The customer page (`/users/:id`) adds trips, money spent and owed, distance, cards and phones, next to
+    the documents.
+- **Blocking:** an operator can block a customer with a reason the customer sees (`POST .../{id}/block`,
+  `.../unblock`).
+  - A blocked customer can't book (403 with the reason). A trip in progress can still be finished.
+  - The app shows a banner on the map and gets a push notification.
+  - Only customers can be blocked, never operators.
+- **Reports (`/reports`, `GET /api/admin/reports?from&to`):** any range of days, Bishkek time (UTC+6). A rental
+  counts on the day it **ended**.
+  - Headline numbers, each compared with the same number of days just before: revenue (paid minus
+    refunded), trips, average trip, fleet utilization (time cars spent with a customer), active and new
+    customers, and distance.
+  - What customers owe right now.
+  - Charts: trips and revenue per day, and the hours trips start.
+  - Tables: by car class, and per car.
+- **CSV export (`GET /api/admin/reports/rentals.csv?from&to`):** one row per rental that ended in the range.
+  - Excel opens it with Cyrillic intact (UTF-8 with BOM).
+  - Cells that a spreadsheet would run as formulas are neutralised.
+- **Demo history:** with `Fleet:SeedDemoHistory` (on in Development), the first start adds 70 demo customers
+  (`+996500…`) and about 45 days (`Fleet:DemoHistoryDays`) of past trips, so the reports have data.
+  - The trips are built with the real rental and billing rules, so prices, timelines and the payment ledger
+    add up.
+  - They include cancellations, unpaid trips, refunds and two blocked customers.
+  - Live cars are not touched. It runs once.
+
 ## Hardware-free by design
 
 The backend never talks to cars directly — only through `ICarGateway`.
@@ -196,7 +239,7 @@ docker compose up -d
 
 # 2. Backend (http://localhost:5080, Swagger at /swagger)
 cd backend
-# (in Development, migrations are applied and the demo fleet is seeded on startup)
+# (in Development, migrations are applied and the demo fleet and trip history are seeded on startup)
 dotnet run --project src/Carsharing.Api
 
 # 3. Admin panel (http://localhost:5173)
@@ -227,5 +270,5 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 3. ✅ Rental state machine: reserve → inspection → driving ⇄ parked → completed
 4. ✅ Pricing and billing (fake payments)
 5. ✅ Real-time updates (SignalR), push notifications
-6. Admin panel: rentals, customers, reports
+6. ✅ Admin panel: rentals, customers, reports
 7. Fines, damage reports, trip history

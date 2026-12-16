@@ -37,6 +37,9 @@ public class Rental
     /// <summary>When the customer was told the free reservation is about to run out (sent once).</summary>
     public DateTime? ReminderSentAt { get; set; }
 
+    /// <summary>The timeline. Loaded only when needed; new steps are added (and saved) without loading it.</summary>
+    public List<RentalEvent> Events { get; set; } = [];
+
     // Seconds spent in each phase, not counting the phase in progress.
     public int InspectionSeconds { get; set; }
     public int DrivingSeconds { get; set; }
@@ -89,7 +92,7 @@ public class Rental
             throw new DomainException("This car is no longer available.");
 
         car.Status = CarStatus.Reserved;
-        return new Rental
+        var rental = new Rental
         {
             Id = id ?? Guid.NewGuid(),
             UserId = userId,
@@ -101,6 +104,8 @@ public class Rental
             ParkingRateTyiynPerMinute = tariff.ParkingRateTyiynPerMinute,
             FreeInspectionMinutes = tariff.FreeInspectionMinutes
         };
+        rental.Record(RentalEventType.Reserved, RentalActor.Customer, now, car);
+        return rental;
     }
 
     /// <summary>The customer is at the car: doors are unlocked and they check it for damage.</summary>
@@ -116,6 +121,7 @@ public class Rental
         StartOdometerKm = car.OdometerKm;
         StartLocation = car.Location.Copy() as Point;
         car.Status = CarStatus.InRental;
+        Record(RentalEventType.InspectionStarted, RentalActor.Customer, now, car);
     }
 
     /// <summary>Starts the trip after the inspection, or continues it after parking.</summary>
@@ -127,6 +133,8 @@ public class Rental
                 : "The trip is not paused.");
 
         ClosePhase(now);
+        Record(DrivingStartedAt is null ? RentalEventType.DrivingStarted : RentalEventType.DrivingResumed,
+            RentalActor.Customer, now);
         DrivingStartedAt ??= now;
         Status = RentalStatus.Driving;
         PhaseStartedAt = now;
@@ -139,16 +147,18 @@ public class Rental
         ClosePhase(now);
         Status = RentalStatus.Parked;
         PhaseStartedAt = now;
+        Record(RentalEventType.Parked, RentalActor.Customer, now);
     }
 
     /// <summary>Ends the trip. Whether the car is parked in an allowed place is checked by the caller.</summary>
-    public void Complete(Car car, DateTime now)
+    public void Complete(Car car, DateTime now, RentalActor by = RentalActor.Customer)
     {
         if (Status is not (RentalStatus.Driving or RentalStatus.Parked))
             throw new DomainException("Only a started trip can be finished.");
 
         End(car, now);
         Status = RentalStatus.Completed;
+        Record(RentalEventType.Completed, by, now, car);
     }
 
     /// <summary>Cancels before the trip starts. An overlong inspection is still billed.</summary>
@@ -160,6 +170,12 @@ public class Rental
         End(car, now);
         Status = RentalStatus.Cancelled;
         CancellationReason = reason;
+        Record(RentalEventType.Cancelled, reason switch
+        {
+            Rentals.CancellationReason.ByOperator => RentalActor.Operator,
+            Rentals.CancellationReason.ReservationExpired => RentalActor.System,
+            _ => RentalActor.Customer
+        }, now, car);
     }
 
     public bool IsReservationExpired(DateTime now) => Status == RentalStatus.Reserved && now >= ReservationExpiresAt;
@@ -253,6 +269,19 @@ public class Rental
 
     private int Current(RentalStatus phase, DateTime now) =>
         Status == phase && PhaseStartedAt is { } started ? Math.Max(0, (int)(now - started).TotalSeconds) : 0;
+
+    private void Record(RentalEventType type, RentalActor actor, DateTime at, Car? car = null) =>
+        Events.Add(new RentalEvent
+        {
+            Id = Guid.NewGuid(),
+            RentalId = Id,
+            Type = type,
+            Actor = actor,
+            At = at,
+            Latitude = car?.Latitude,
+            Longitude = car?.Longitude,
+            OdometerKm = car?.OdometerKm
+        });
 
     private void Require(RentalStatus expected, string message)
     {
