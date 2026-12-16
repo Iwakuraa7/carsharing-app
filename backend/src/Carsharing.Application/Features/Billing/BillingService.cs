@@ -2,6 +2,7 @@ using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
+using Carsharing.Application.Features.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,7 @@ public class BillingService(
     IPaymentProvider provider,
     TimeProvider clock,
     IOptions<RentalSettings> settings,
+    IPushNotifications push,
     ILogger<BillingService> logger)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -125,6 +127,7 @@ public class BillingService(
 
         rental.FinishSettlement();
         await db.SaveChangesAsync(ct);
+        if (rental.PaymentStatus == PaymentStatus.Unpaid) push.Enqueue(rental.UserId, Notices.PaymentFailed(rental));
     }
 
     /// <summary>
@@ -208,6 +211,7 @@ public class BillingService(
         }
 
         await db.SaveChangesAsync(ct);
+        if (amount - remaining > 0) push.Enqueue(rental.UserId, Notices.Refunded(rental, amount - remaining));
         if (error is not null)
             throw new ConflictException($"The bank refused the refund: {error} {Money.Format(amount - remaining)} was refunded.");
     }

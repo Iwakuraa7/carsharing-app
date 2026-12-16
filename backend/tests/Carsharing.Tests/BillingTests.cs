@@ -150,7 +150,7 @@ public partial class RentalFlowTests
         var expiring = await Reserve();
         _clock.Advance(TimeSpan.FromMinutes(15));
         await using (var db = NewDb())
-            await new ExpireReservationsHandler(db, Ops(db), Billing(db)).Handle(new(), default);
+            await new ExpireReservationsHandler(db, Ops(db), Billing(db), _push).Handle(new(), default);
 
         var cancelled = await Reserve();
         await Run(new StartInspectionCommand(cancelled.Id, null, null));

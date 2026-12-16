@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BILLING_KEY, cardLabel, getBilling } from '@/api/billing';
 import { getNearbyCars, getZones, MAX_RADIUS_METERS, type Car } from '@/api/cars';
 import { ApiError, errorMessage } from '@/api/client';
+import { useLive } from '@/api/live';
 import {
+  ACTIVE_RENTAL_KEY,
   ACTIVE_STATUSES,
   cancelRental,
   drive,
@@ -38,8 +40,6 @@ interface SearchArea {
   radius: number;
 }
 
-const ACTIVE_RENTAL_KEY = ['rental', 'active'] as const;
-
 const round = (value: number, step: number) => Math.round(value / step) * step;
 
 export default function MapScreen() {
@@ -57,9 +57,15 @@ export default function MapScreen() {
   const [busy, setBusy] = useState<RentalAction | null>(null);
   const [rentalError, setRentalError] = useState<string | null>(null);
 
-  // ---- The rental in progress (polled, so changes made elsewhere show up) ----
-
-  const active = useQuery({ queryKey: ACTIVE_RENTAL_KEY, queryFn: getActiveRental, refetchInterval: 5_000 });
+  // ---- The rental in progress ----
+  // Changes made elsewhere (expiry, an operator, the car moving) arrive over the live connection; polling is
+  // only a fallback for when it is down.
+  const live = useLive((s) => s.connected);
+  const active = useQuery({
+    queryKey: ACTIVE_RENTAL_KEY,
+    queryFn: getActiveRental,
+    refetchInterval: live ? 60_000 : 5_000,
+  });
   const rental = active.data ?? null;
 
   // A rental can end without us: the reservation expired, or an operator ended it. Show why.
@@ -108,7 +114,7 @@ export default function MapScreen() {
     queryKey: ['cars', area.center[0], area.center[1], area.radius],
     queryFn: () => getNearbyCars(area.center[1], area.center[0], area.radius),
     placeholderData: keepPreviousData, // keep the markers on screen while the map moves
-    refetchInterval: 15_000, // other people take cars; keep the map fresh
+    refetchInterval: live ? 120_000 : 15_000, // other people take cars; live updates say when
     enabled: !rental,
   });
 

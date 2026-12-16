@@ -1,11 +1,14 @@
 using Carsharing.Application.Abstractions;
+using Carsharing.Application.Features.Live;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Carsharing.Domain.Zones;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 
@@ -27,12 +30,19 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
     public static TestDbContext Create() => Create(Guid.NewGuid().ToString());
 
     /// <summary>Contexts created with the same name share one database (to simulate two requests at once).</summary>
-    public static TestDbContext Create(string databaseName) =>
-        new(new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(databaseName).Options);
+    /// <param name="live">If given, saves publish live events to it, as AppDbContext does in the API.</param>
+    public static TestDbContext Create(string databaseName, ILiveUpdates? live = null)
+    {
+        var options = new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(databaseName);
+        if (live is not null)
+            options.AddInterceptors(new LiveUpdatesInterceptor(live, NullLogger<LiveUpdatesInterceptor>.Instance));
+        return new TestDbContext(options.Options);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

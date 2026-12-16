@@ -161,6 +161,7 @@ public partial class RentalFlowTests
         });
         db.SaveChanges();
         _gateway.Place("SIM-1", CarLat, CarLng, 80, 10_000);
+        _live.Clear(); // only events from the test itself
     }
 
     private static User Approved(Guid id, string phone) => new()
@@ -175,10 +176,13 @@ public partial class RentalFlowTests
         Brand = "Visa", Last4 = last4, ExpMonth = 12, ExpYear = 2030, IsDefault = true, CreatedAt = DateTime.UtcNow
     };
 
-    private TestDbContext NewDb() => TestDbContext.Create(_dbName);
+    private readonly RecordingLiveUpdates _live = new();
+    private readonly RecordingPush _push = new();
+
+    private TestDbContext NewDb() => TestDbContext.Create(_dbName, _live);
 
     private BillingService Billing(TestDbContext db) =>
-        new(db, Payments, _clock, Settings, NullLogger<BillingService>.Instance);
+        new(db, Payments, _clock, Settings, _push, NullLogger<BillingService>.Instance);
 
     private RentalOperations Ops(TestDbContext db) => new(db, _gateway, _clock);
 
@@ -357,11 +361,11 @@ public partial class RentalFlowTests
         _clock.Advance(TimeSpan.FromMinutes(14));
 
         await using (var db = NewDb())
-            Assert.Equal(0, await new ExpireReservationsHandler(db, Ops(db), Billing(db)).Handle(new(), default));
+            Assert.Equal(0, await new ExpireReservationsHandler(db, Ops(db), Billing(db), _push).Handle(new(), default));
 
         _clock.Advance(TimeSpan.FromMinutes(1));
         await using (var db = NewDb())
-            Assert.Equal(1, await new ExpireReservationsHandler(db, Ops(db), Billing(db)).Handle(new(), default));
+            Assert.Equal(1, await new ExpireReservationsHandler(db, Ops(db), Billing(db), _push).Handle(new(), default));
 
         await using var check = NewDb();
         var expired = check.Rentals.Single(r => r.Id == rental.Id);

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
+import { useLive } from '../api/live'
 import { endRental, getRentals, refundRental, retryRentalCharge } from '../api/endpoints'
 import {
   CANCELLATION_LABELS,
@@ -30,12 +31,13 @@ export function RentalsPage() {
   const filter = (params.get('filter') ?? 'Active') as RentalFilter
   const page = Number(params.get('page') ?? '1')
   const queryClient = useQueryClient()
+  const live = useLive()
 
   const rentals = useQuery({
     queryKey: ['rentals', filter, page],
     queryFn: () => getRentals(filter, page, PAGE_SIZE),
     placeholderData: keepPreviousData,
-    refetchInterval: filter === 'Active' ? 5_000 : false,
+    refetchInterval: filter === 'Active' && !live ? 5_000 : false, // live updates refresh it otherwise
   })
 
   const end = useMutation({

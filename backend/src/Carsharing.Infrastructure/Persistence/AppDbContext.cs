@@ -1,5 +1,6 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -19,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Zone> Zones => Set<Zone>();
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -127,6 +129,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(p => p.Note).HasMaxLength(300);
             e.Ignore(p => p.IsMoneyIn);
             e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PushDevice>(e =>
+        {
+            e.HasIndex(d => d.Token).IsUnique();
+            e.HasIndex(d => d.UserId);
+            e.Property(d => d.Token).HasMaxLength(PushDevice.MaxTokenLength);
+            e.Property(d => d.Platform).HasMaxLength(20);
+            e.HasOne<User>().WithMany().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Zone>(e =>

@@ -44,6 +44,8 @@ carsharing/
 | `GET /api/admin/rentals?filter=Active\|Completed\|Cancelled\|Unpaid\|All`, `POST /api/admin/rentals/{id}/end`, `…/refund`, `…/charge` | admin |
 | `GET /api/me/billing`, `POST /api/me/cards`, `PUT /api/me/cards/{id}/default`, `DELETE /api/me/cards/{id}`, `POST /api/rentals/{id}/pay` | signed-in customer |
 | `GET /api/admin/payments?rentalId=&failedOnly=` | admin |
+| `POST /api/me/push-devices`, `POST /api/me/push-devices/remove` | signed-in user |
+| SignalR hub `/hubs/fleet` (token in `?access_token=`) | signed-in user |
 
 ## Cars and the map (step 2)
 
@@ -88,8 +90,8 @@ Reserved ──► Inspection ──► Driving ⇄ Parked ──► Completed
 - **Race safety:** car and rental `Status` columns are concurrency tokens, and partial unique indexes allow
   only one active rental per car and per customer. When two people book the same car at the same moment,
   one gets it and the other gets "Someone else has just booked this car".
-- **Background jobs:** `ReservationExpiryService` frees expired bookings every 15 s (and, since step 4,
-  finishes payments that couldn't be taken at once).
+- **Background jobs:** `ReservationExpiryService` frees expired bookings every 15 s. Since step 4 it also
+  finishes payments that couldn't be taken at once, and since step 5 it sends the "ends soon" reminders.
 - **Simulator:** while a car's engine is on, `SimulatedCarGateway` drives it around central Bishkek at ~30 km/h,
   using fuel and adding to the odometer, so trips show up moving on the maps.
 - **Mobile:** Book from the car card, then one panel walks the customer through unlock → drive ⇄ park → end,
@@ -133,6 +135,48 @@ Free ending (expired / cancelled in time) ──► deposit released, nothing ta
   A real acquirer (a Kyrgyz bank or a processor with Elcart support) plugs in as another `IPaymentProvider`.
   In production the app should send the card straight to the provider's SDK, so the number never passes
   through our API at all.
+
+## Live updates and push notifications (step 5)
+
+Nothing in the apps has to poll any more to notice changes made elsewhere.
+
+- **Live updates (SignalR, `/hubs/fleet`):** every connection joins its user's group, and admins also join
+  the operators group. Events are published by `LiveUpdatesInterceptor`, an EF Core save interceptor, so
+  every path that changes a rental, car or account sends them: customer actions, operators, the expiry and
+  payment jobs and telemetry. Only changes that were really saved are announced, and a failed publish never
+  fails the request.
+
+  | Event | Goes to | The app then… |
+  | --- | --- | --- |
+  | `rentalChanged` | the customer, operators | reloads the rental, receipt and billing (expired, ended by an operator, payment result) |
+  | `rentalCarMoved` | the customer renting the car | moves the car on the map, updates fuel and range |
+  | `carStatusChanged` | everyone | reloads the cars on the map (a car was booked or freed) |
+  | `carsChanged` | operators | merges positions and states into the fleet map after each telemetry round |
+  | `accountChanged` | the customer, operators | reloads the user (approval moves the app to the map) and the verification list |
+
+  Events are hints: the apps reload through the normal API, except positions, which are sent in full.
+  Where a rented car is driving goes only to its driver and operators, never to everyone. On reconnect the
+  apps reload everything they missed. While the connection is down they fall back to polling as before.
+  The admin top bar shows **Live** / **Offline**.
+- **Push notifications (Expo):** for things that happen while the app may be closed:
+
+  | When | Notification |
+  | --- | --- |
+  | 3 min before a free reservation ends (`Rentals:ReminderMinutesBefore`) | "3 min left to reach the car" |
+  | The reservation expired | "Reservation expired", deposit released |
+  | An operator ended the rental | "An operator ended your rental", with the total |
+  | The bank refused the final charge | "Payment failed", with what to pay |
+  | An operator refunded money | "Refund issued" |
+  | Documents approved / rejected | "You're approved!" / the operator's reason |
+
+  The app registers its Expo push token after sign-in (`POST /api/me/push-devices`) and removes it on
+  sign-out. A token belongs to one user at a time, and each user keeps at most 10 phones. Handlers only
+  queue a notification. `PushDispatchService` sends the queue in batches of 100 through Expo's push service
+  and deletes tokens Expo reports as `DeviceNotRegistered`. Tapping a notification opens the map, or Account
+  for payments.
+  Set `Push:Provider` to `Log` to write notifications to the backend log instead of sending them.
+  To receive them on a phone, give the Expo project an EAS id (`npx eas init` in `mobile/`) and use a
+  development build. Expo Go on Android can't receive remote notifications.
 
 ## Hardware-free by design
 
@@ -182,6 +226,6 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 2. ✅ Cars, zones, map of available cars, admin fleet map
 3. ✅ Rental state machine: reserve → inspection → driving ⇄ parked → completed
 4. ✅ Pricing and billing (fake payments)
-5. Real-time updates (SignalR), push notifications
+5. ✅ Real-time updates (SignalR), push notifications
 6. Admin panel: rentals, customers, reports
 7. Fines, damage reports, trip history

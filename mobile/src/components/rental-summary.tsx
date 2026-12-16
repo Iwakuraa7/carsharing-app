@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { StyleSheet, View } from 'react-native';
 
+import { useLive } from '@/api/live';
 import { getRental, type Rental } from '@/api/rentals';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
@@ -19,12 +20,14 @@ type RentalSummaryProps = {
 
 export function RentalSummary({ rental: ended, onOpenPayment, onClose }: RentalSummaryProps) {
   const theme = useTheme();
-  // The payment is usually taken before the response arrives; if not, keep checking until it is.
+  // The payment is usually taken before the response arrives; if not, the live connection says when it is
+  // (or, without one, we keep checking).
+  const live = useLive((s) => s.connected);
   const latest = useQuery({
     queryKey: ['rental', ended.id],
     queryFn: () => getRental(ended.id),
     initialData: ended,
-    refetchInterval: (query) => (query.state.data?.payment.status === 'Pending' ? 3_000 : false),
+    refetchInterval: (query) => (query.state.data?.payment.status === 'Pending' && !live ? 3_000 : false),
   });
   const rental = latest.data;
   const { title, message } = describe(rental);

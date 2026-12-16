@@ -1,5 +1,6 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Features.Admin.Users;
+using Carsharing.Application.Features.Live;
 using Carsharing.Application.Features.Profile.SubmitVerification;
 using Carsharing.Application.Features.Profile.UpdateProfile;
 using Carsharing.Application.Features.Profile.UploadDocument;
@@ -17,6 +18,8 @@ public class VerificationFlowTests
     private readonly FakeStorage _storage = new();
     private readonly Guid _userId = Guid.NewGuid();
     private readonly string _dbName = Guid.NewGuid().ToString();
+    private readonly RecordingPush _push = new();
+    private readonly RecordingLiveUpdates _live = new();
 
     public VerificationFlowTests()
     {
@@ -26,8 +29,7 @@ public class VerificationFlowTests
     }
 
     // A fresh context per step, like one HTTP request each, so change tracking matches production.
-    private TestDbContext NewDb() =>
-        new(new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(_dbName).Options);
+    private TestDbContext NewDb() => TestDbContext.Create(_dbName, _live);
 
     private async Task Upload(DocumentType type)
     {
@@ -87,16 +89,26 @@ public class VerificationFlowTests
         await Assert.ThrowsAsync<DomainException>(() => Upload(DocumentType.Selfie));
 
         await using (var db = NewDb())
-            await new RejectUserHandler(db, _clock).Handle(new RejectUserCommand(_userId, "Selfie is blurry"), default);
+            await new RejectUserHandler(db, _clock, _push).Handle(new RejectUserCommand(_userId, "Selfie is blurry"), default);
+        Assert.Equal("Selfie is blurry", Assert.Single(_push.To(_userId)).Body);
 
         await Upload(DocumentType.Selfie);
         Assert.Equal(VerificationStatus.Pending, await Submit());
 
         await using (var db = NewDb())
         {
-            var approved = await new ApproveUserHandler(db, _clock).Handle(new ApproveUserCommand(_userId), default);
+            var approved = await new ApproveUserHandler(db, _clock, _push).Handle(new ApproveUserCommand(_userId), default);
             Assert.Equal(VerificationStatus.Approved, approved.VerificationStatus);
         }
+
+        // The customer is told on their phone, and the open app and admin panels refresh by themselves.
+        Assert.Equal("You're approved!", _push.To(_userId).Last().Title);
+        var statuses = _live.Sent
+            .Where(e => e.Event == LiveEvents.AccountChanged && e.UserId == _userId)
+            .Select(e => ((AccountChanged)e.Message).VerificationStatus)
+            .ToList();
+        Assert.Equal([VerificationStatus.Pending, VerificationStatus.Rejected, VerificationStatus.Pending, VerificationStatus.Approved], statuses);
+        Assert.Contains(_live.Sent, e => e.Event == LiveEvents.AccountChanged && e.Audience == "operators");
     }
 
     private class FixedUser(Guid id) : ICurrentUser

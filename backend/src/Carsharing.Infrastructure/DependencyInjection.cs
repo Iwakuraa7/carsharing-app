@@ -1,7 +1,9 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Settings;
+using Carsharing.Application.Features.Live;
 using Carsharing.Infrastructure.Auth;
 using Carsharing.Infrastructure.Fleet;
+using Carsharing.Infrastructure.Notifications;
 using Carsharing.Infrastructure.Payments;
 using Carsharing.Infrastructure.Persistence;
 using Carsharing.Infrastructure.Sms;
@@ -19,10 +21,12 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<AppDbContext>(options =>
-            options.UseNpgsql(
+        // The interceptor turns saved changes into live (SignalR) events; see LiveUpdatesInterceptor.
+        services.AddDbContext<AppDbContext>((sp, options) => options
+            .UseNpgsql(
                 configuration.GetConnectionString("Default"),
-                npgsql => npgsql.UseNetTopologySuite()));
+                npgsql => npgsql.UseNetTopologySuite())
+            .AddInterceptors(sp.GetRequiredService<LiveUpdatesInterceptor>()));
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<AppDbContext>());
 
         services.AddOptions<JwtSettings>()
@@ -56,6 +60,16 @@ public static class DependencyInjection
         services.Configure<FleetSettings>(configuration.GetSection(FleetSettings.SectionName));
         services.AddHostedService<FleetStartupService>(); // must run before the sync loop
         services.AddHostedService<TelemetrySyncService>();
+
+        // Push notifications: handlers queue them, a background service sends them through Expo.
+        services.Configure<PushSettings>(configuration.GetSection(PushSettings.SectionName));
+        services.AddSingleton<PushQueue>();
+        services.AddSingleton<IPushNotifications>(sp => sp.GetRequiredService<PushQueue>());
+        if (string.Equals(configuration[$"{PushSettings.SectionName}:Provider"], "Log", StringComparison.OrdinalIgnoreCase))
+            services.AddSingleton<IPushGateway, LoggingPushGateway>();
+        else
+            services.AddHttpClient<IPushGateway, ExpoPushGateway>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddHostedService<PushDispatchService>();
 
         services.Configure<RentalSettings>(configuration.GetSection(RentalSettings.SectionName));
         services.AddHostedService<ReservationExpiryService>();

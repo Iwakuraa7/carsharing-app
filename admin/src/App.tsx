@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom'
 
 import { signOut } from './api/endpoints'
+import { useLive, useLiveUpdates } from './api/live'
 import { useSession } from './auth/session'
 import { formatPhone } from './format'
 import { LoginPage } from './pages/LoginPage'
@@ -15,6 +16,7 @@ const FleetPage = lazy(() => import('./pages/FleetPage').then((m) => ({ default:
 
 export default function App() {
   const session = useSession()
+  useLiveUpdates(session?.user.role === 'Admin')
 
   if (!session) return <LoginPage />
 
@@ -46,6 +48,7 @@ export default function App() {
           <NavLink to="/users">Verification</NavLink>
         </nav>
         <span className="spacer" />
+        <LiveBadge />
         <span className="muted small">{formatPhone(session.user.phoneNumber)}</span>
         <button className="btn ghost" onClick={signOut}>
           Sign out
@@ -69,5 +72,16 @@ export default function App() {
         </Routes>
       </main>
     </div>
+  )
+}
+
+/** Shows whether changes stream in by themselves (green) or the panel is falling back to polling. */
+function LiveBadge() {
+  const live = useLive()
+  return (
+    <span className={`live-badge ${live ? 'on' : 'off'}`} title={live ? 'Changes appear as they happen' : 'Reconnecting… pages refresh every few seconds meanwhile'}>
+      <span className="dot" />
+      {live ? 'Live' : 'Offline'}
+    </span>
   )
 }

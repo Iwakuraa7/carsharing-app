@@ -1,4 +1,5 @@
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -19,6 +20,7 @@ public interface IApplicationDbContext
     DbSet<Zone> Zones { get; }
     DbSet<PaymentCard> PaymentCards { get; }
     DbSet<Payment> Payments { get; }
+    DbSet<PushDevice> PushDevices { get; }
 
     ChangeTracker ChangeTracker { get; }
 

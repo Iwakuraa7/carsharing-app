@@ -173,3 +173,8 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
 td.refund { color: var(--success); }
 button.link { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--surface-2); font-size: 13px; }
+/* Live connection indicator in the top bar */
+.live-badge { display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; color: var(--muted); }
+.live-badge .dot { width: 8px; height: 8px; background: var(--muted); }
+.live-badge.on { color: var(--success); }
+.live-badge.on .dot { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 25%, transparent); }

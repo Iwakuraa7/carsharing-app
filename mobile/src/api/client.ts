@@ -74,6 +74,28 @@ async function parse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+/** Seconds until a JWT expires (negative once expired), or null if it can't be read. */
+function secondsLeft(token: string): number | null {
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const { exp } = JSON.parse(atob(payload)) as { exp?: number };
+    return exp ? exp - Date.now() / 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An access token that is good for at least another minute, refreshing it first if needed. For connections
+ * that can't retry on 401 themselves, like the real-time hub.
+ */
+export async function freshAccessToken(): Promise<string | null> {
+  const token = useSession.getState().accessToken;
+  const left = token ? secondsLeft(token) : null;
+  if (token && (left === null || left > 60)) return token;
+  return refreshAccessToken();
+}
+
 // Several requests can hit 401 at the same time; they all wait for one shared refresh.
 let refreshInFlight: Promise<string | null> | null = null;
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
+import { useLive } from '../api/live'
 import { getFleet, getZones, sendCarCommand, setServiceMode } from '../api/endpoints'
 import {
   CAR_STATUS_LABELS,
@@ -21,7 +22,9 @@ export function FleetPage() {
   const statusFilter = params.get('status') as CarStatus | null
   const selectedId = params.get('car')
 
-  const fleet = useQuery({ queryKey: ['fleet'], queryFn: getFleet, refetchInterval: 5_000 })
+  // Positions stream in over the live connection; polling only covers for it when it is down.
+  const live = useLive()
+  const fleet = useQuery({ queryKey: ['fleet'], queryFn: getFleet, refetchInterval: live ? 60_000 : 5_000 })
   const zones = useQuery({ queryKey: ['zones'], queryFn: getZones, staleTime: Infinity })
 
   const cars = fleet.data ?? []

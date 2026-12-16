@@ -7,6 +7,7 @@ import { useColorScheme } from 'react-native';
 import { queryClient } from '@/api/query-client';
 import { useSession } from '@/auth/session';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { LiveUpdates } from '@/components/live-updates';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,6 +34,7 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      {signedIn && <LiveUpdates />}
       <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Protected guard={!signedIn}>

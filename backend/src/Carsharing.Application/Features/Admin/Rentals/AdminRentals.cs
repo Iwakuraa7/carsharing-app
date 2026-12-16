@@ -2,6 +2,7 @@ using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Features.Admin.Users;
 using Carsharing.Application.Features.Billing;
+using Carsharing.Application.Features.Notifications;
 using Carsharing.Application.Features.Rentals;
 using Carsharing.Domain.Cars;
 using Carsharing.Domain.Payments;
@@ -105,8 +106,12 @@ public class GetRentalsHandler(IApplicationDbContext db, TimeProvider clock)
 /// </summary>
 public record EndRentalByOperatorCommand(Guid RentalId) : IRequest<AdminRentalDto>;
 
-public class EndRentalByOperatorHandler(IApplicationDbContext db, ICarGateway gateway, RentalOperations ops, BillingService billing)
-    : IRequestHandler<EndRentalByOperatorCommand, AdminRentalDto>
+public class EndRentalByOperatorHandler(
+    IApplicationDbContext db,
+    ICarGateway gateway,
+    RentalOperations ops,
+    BillingService billing,
+    IPushNotifications push) : IRequestHandler<EndRentalByOperatorCommand, AdminRentalDto>
 {
     public async Task<AdminRentalDto> Handle(EndRentalByOperatorCommand request, CancellationToken ct)
     {
@@ -129,6 +134,7 @@ public class EndRentalByOperatorHandler(IApplicationDbContext db, ICarGateway ga
             rental.Complete(car, ops.Now);
 
         await ops.SaveAsync("The rental changed while you were ending it. Refresh and try again.", ct);
+        push.Enqueue(rental.UserId, Notices.EndedByOperator(rental, car));
         await billing.TrySettleAsync(rental, ct);
 
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == rental.UserId, ct);

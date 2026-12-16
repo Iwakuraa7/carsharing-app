@@ -48,7 +48,13 @@
           "locationWhenInUsePermission": "Allow Carsharing to use your location to show the cars closest to you."
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-notifications",
+        {
+          "color": "#208AEF"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

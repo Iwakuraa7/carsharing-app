@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { signOut } from '@/api/auth';
 import { errorMessage } from '@/api/client';
+import { useLive } from '@/api/live';
 import { getMe, submitVerification } from '@/api/me';
 import { useSession } from '@/auth/session';
 import { ThemedText } from '@/components/themed-text';
@@ -17,7 +18,7 @@ import { formatPhone } from '@/utils/format';
 
 /**
  * Onboarding hub. Shows what's left to do before the user can rent a car,
- * and waits (polling) while an operator reviews the documents.
+ * and waits while an operator reviews the documents.
  */
 export default function VerificationScreen() {
   const user = useSession((s) => s.user)!;
@@ -26,12 +27,14 @@ export default function VerificationScreen() {
 
   const isPending = user.verificationStatus === 'Pending';
 
-  // Refresh the user from the server; while pending, check every 15 s for the operator's decision.
-  // getMe saves the user into the session, so approval moves the app to the main screens by itself.
+  // Refresh the user from the server. The operator's decision arrives over the live connection; without
+  // it, check every 15 s while pending. getMe saves the user into the session, so approval moves the app
+  // to the main screens by itself.
+  const live = useLive((s) => s.connected);
   const me = useQuery({
     queryKey: ['me'],
     queryFn: getMe,
-    refetchInterval: isPending ? 15_000 : false,
+    refetchInterval: isPending ? (live ? 120_000 : 15_000) : false,
   });
 
   const profileDone = Boolean(user.fullName && user.dateOfBirth);

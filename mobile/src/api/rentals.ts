@@ -58,6 +58,9 @@ export interface Rental {
 
 export const ACTIVE_STATUSES: RentalStatus[] = ['Reserved', 'Inspection', 'Driving', 'Parked'];
 
+/** React Query key of the customer's current rental (null when there is none). */
+export const ACTIVE_RENTAL_KEY = ['rental', 'active'] as const;
+
 /** The current rental, or null (the API answers 204 when there is none). */
 export const getActiveRental = async () => (await api<Rental | undefined>('/api/rentals/active')) ?? null;
 

@@ -3,6 +3,7 @@ using Carsharing.Application.Common;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
 using Carsharing.Application.Features.Billing;
+using Carsharing.Application.Features.Notifications;
 using Carsharing.Domain.Cars;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -213,8 +214,11 @@ public class CancelRentalHandler(ICurrentUser currentUser, RentalOperations ops,
 
 public record ExpireReservationsCommand : IRequest<int>;
 
-public class ExpireReservationsHandler(IApplicationDbContext db, RentalOperations ops, BillingService billing)
-    : IRequestHandler<ExpireReservationsCommand, int>
+public class ExpireReservationsHandler(
+    IApplicationDbContext db,
+    RentalOperations ops,
+    BillingService billing,
+    IPushNotifications push) : IRequestHandler<ExpireReservationsCommand, int>
 {
     public async Task<int> Handle(ExpireReservationsCommand request, CancellationToken ct)
     {
@@ -240,9 +244,58 @@ public class ExpireReservationsHandler(IApplicationDbContext db, RentalOperation
             return 0;
         }
 
+        foreach (var rental in expired)
+            push.Enqueue(rental.UserId, Notices.ReservationExpired(rental, cars[rental.CarId]));
+
         // Release the deposits. After a failure the rest wait for SettlePendingPaymentsCommand.
         foreach (var rental in expired)
             if (!await billing.TrySettleAsync(rental, ct)) break;
         return expired.Count;
+    }
+}
+
+// ---- Background: warn customers whose free reservation is about to run out ----
+
+public record RemindExpiringReservationsCommand : IRequest<int>;
+
+public class RemindExpiringReservationsHandler(
+    IApplicationDbContext db,
+    RentalOperations ops,
+    IPushNotifications push,
+    IOptions<RentalSettings> settings) : IRequestHandler<RemindExpiringReservationsCommand, int>
+{
+    public async Task<int> Handle(RemindExpiringReservationsCommand request, CancellationToken ct)
+    {
+        var minutes = settings.Value.ReminderMinutesBefore;
+        if (minutes <= 0) return 0;
+
+        var now = ops.Now;
+        var before = TimeSpan.FromMinutes(minutes);
+        var limit = now.Add(before);
+        var due = (await db.Rentals
+                .Where(r => r.Status == RentalStatus.Reserved && r.ReminderSentAt == null &&
+                            r.ReservationExpiresAt > now && r.ReservationExpiresAt <= limit)
+                .ToListAsync(ct))
+            .Where(r => r.NeedsExpiryReminder(now, before))
+            .ToList();
+        if (due.Count == 0) return 0;
+
+        var carIds = due.Select(r => r.CarId).ToList();
+        var cars = await db.Cars.AsNoTracking().Where(c => carIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+        foreach (var rental in due) rental.ReminderSentAt = now;
+
+        // Saved first, so a reminder is never sent twice. If the customer unlocked the car meanwhile, skip this round.
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return 0;
+        }
+
+        foreach (var rental in due)
+            push.Enqueue(rental.UserId, Notices.ReservationEndingSoon(rental, cars[rental.CarId], now));
+        return due.Count;
     }
 }

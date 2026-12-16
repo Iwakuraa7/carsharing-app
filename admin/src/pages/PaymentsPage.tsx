@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
+import { useLive } from '../api/live'
 import { getPayments } from '../api/endpoints'
 import { PAYMENT_KIND_LABELS } from '../api/types'
 import { formatDateTime, formatPhone, formatSom } from '../format'
@@ -14,12 +15,13 @@ export function PaymentsPage() {
   const rentalId = params.get('rental') ?? undefined
   const failedOnly = params.get('failed') === '1'
   const page = Number(params.get('page') ?? '1')
+  const live = useLive()
 
   const payments = useQuery({
     queryKey: ['payments', rentalId, failedOnly, page],
     queryFn: () => getPayments({ rentalId, failedOnly, page, pageSize: PAGE_SIZE }),
     placeholderData: keepPreviousData,
-    refetchInterval: 10_000,
+    refetchInterval: live ? false : 10_000, // live updates refresh it when a rental's money changes
   })
 
   const update = (next: Record<string, string | null>) => {

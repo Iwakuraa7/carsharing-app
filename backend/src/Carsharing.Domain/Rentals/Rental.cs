@@ -34,6 +34,9 @@ public class Rental
     /// <summary>When the current phase (Inspection / Driving / Parked) began.</summary>
     public DateTime? PhaseStartedAt { get; set; }
 
+    /// <summary>When the customer was told the free reservation is about to run out (sent once).</summary>
+    public DateTime? ReminderSentAt { get; set; }
+
     // Seconds spent in each phase, not counting the phase in progress.
     public int InspectionSeconds { get; set; }
     public int DrivingSeconds { get; set; }
@@ -160,6 +163,11 @@ public class Rental
     }
 
     public bool IsReservationExpired(DateTime now) => Status == RentalStatus.Reserved && now >= ReservationExpiresAt;
+
+    /// <summary>True once, when a reservation is within <paramref name="before"/> of running out.</summary>
+    public bool NeedsExpiryReminder(DateTime now, TimeSpan before) =>
+        Status == RentalStatus.Reserved && ReminderSentAt is null && now < ReservationExpiresAt &&
+        ReservationExpiresAt - now <= before;
 
     // ---- Billing ----
 

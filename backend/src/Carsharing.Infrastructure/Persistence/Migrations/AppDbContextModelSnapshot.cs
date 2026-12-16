@@ -111,6 +111,41 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     b.ToTable("Cars");
                 });
 
+            modelBuilder.Entity("Carsharing.Domain.Notifications.PushDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PushDevices");
+                });
+
             modelBuilder.Entity("Carsharing.Domain.Payments.Payment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -291,6 +326,9 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("RefundedTyiyn")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("ReservationExpiresAt")
                         .HasColumnType("timestamp with time zone");
@@ -520,6 +558,15 @@ namespace Carsharing.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Area"), "gist");
 
                     b.ToTable("Zones");
+                });
+
+            modelBuilder.Entity("Carsharing.Domain.Notifications.PushDevice", b =>
+                {
+                    b.HasOne("Carsharing.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Carsharing.Domain.Payments.Payment", b =>

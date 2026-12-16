@@ -1,5 +1,6 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
+using Carsharing.Application.Features.Notifications;
 using Carsharing.Application.Features.Profile;
 using Carsharing.Domain.Users;
 using FluentValidation;
@@ -10,13 +11,15 @@ namespace Carsharing.Application.Features.Admin.Users;
 
 public record ApproveUserCommand(Guid UserId) : IRequest<UserDto>;
 
-public class ApproveUserHandler(IApplicationDbContext db, TimeProvider clock) : IRequestHandler<ApproveUserCommand, UserDto>
+public class ApproveUserHandler(IApplicationDbContext db, TimeProvider clock, IPushNotifications push)
+    : IRequestHandler<ApproveUserCommand, UserDto>
 {
     public async Task<UserDto> Handle(ApproveUserCommand request, CancellationToken ct)
     {
         var user = await LoadAsync(db, request.UserId, ct);
         user.Approve(clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
+        push.Enqueue(user.Id, Notices.AccountApproved());
         return UserDto.From(user);
     }
 
@@ -33,13 +36,15 @@ public class RejectUserCommandValidator : AbstractValidator<RejectUserCommand>
     public RejectUserCommandValidator() => RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
 }
 
-public class RejectUserHandler(IApplicationDbContext db, TimeProvider clock) : IRequestHandler<RejectUserCommand, UserDto>
+public class RejectUserHandler(IApplicationDbContext db, TimeProvider clock, IPushNotifications push)
+    : IRequestHandler<RejectUserCommand, UserDto>
 {
     public async Task<UserDto> Handle(RejectUserCommand request, CancellationToken ct)
     {
         var user = await ApproveUserHandler.LoadAsync(db, request.UserId, ct);
         user.Reject(request.Reason, clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
+        push.Enqueue(user.Id, Notices.AccountRejected(request.Reason.Trim()));
         return UserDto.From(user);
     }
 }

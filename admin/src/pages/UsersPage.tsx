@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
+import { useLive } from '../api/live'
 import { getUsers } from '../api/endpoints'
 import { STATUS_LABELS, type VerificationStatus } from '../api/types'
 import { StatusBadge } from '../components/StatusBadge'
@@ -26,11 +27,12 @@ export function UsersPage() {
   const [searchInput, setSearchInput] = useState(search)
 
   const status = filter === 'All' ? undefined : filter
+  const live = useLive()
   const users = useQuery({
     queryKey: ['users', status, search, page],
     queryFn: () => getUsers({ status, search: search || undefined, page, pageSize: PAGE_SIZE }),
     placeholderData: keepPreviousData,
-    refetchInterval: filter === 'Pending' ? 30_000 : false,
+    refetchInterval: filter === 'Pending' && !live ? 30_000 : false,
   })
 
   const update = (next: Record<string, string | null>) => {

@@ -18,6 +18,9 @@ public class RentalSettings
 
     public long DepositTyiyn => (long)Math.Round(DepositSom * 100);
 
+    /// <summary>A push notification is sent this many minutes before a free reservation runs out. 0 turns it off.</summary>
+    public int ReminderMinutesBefore { get; set; } = 3;
+
     /// <summary>Per-minute prices in som, by car class.</summary>
     public Dictionary<CarClass, ClassRates> Rates { get; set; } = new()
     {

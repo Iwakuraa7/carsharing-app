@@ -56,6 +56,19 @@ function send(path: string, method: string, body: unknown, token?: string) {
   return fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
 }
 
+/** An access token good for at least another minute (refreshed first if needed), for the live connection. */
+export async function freshAccessToken(): Promise<string | null> {
+  const token = getSession()?.accessToken
+  if (!token) return null
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number }
+    if (!exp || exp - Date.now() / 1000 > 60) return token
+  } catch {
+    return token
+  }
+  return refresh()
+}
+
 let refreshing: Promise<string | null> | null = null
 
 function refresh(): Promise<string | null> {

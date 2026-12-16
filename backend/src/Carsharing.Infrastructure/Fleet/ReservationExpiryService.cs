@@ -8,7 +8,8 @@ using Microsoft.Extensions.Logging;
 namespace Carsharing.Infrastructure.Fleet;
 
 /// <summary>
-/// Every 15 seconds: cancels reservations whose free time ran out (putting those cars back on the map), and
+/// Every 15 seconds: cancels reservations whose free time ran out (putting those cars back on the map), warns
+/// customers a few minutes before that happens, and
 /// finishes payments for ended rentals that couldn't be settled at once (bank timeout, API restart).
 /// </summary>
 public class ReservationExpiryService(IServiceScopeFactory scopes, ILogger<ReservationExpiryService> logger)
@@ -25,6 +26,11 @@ public class ReservationExpiryService(IServiceScopeFactory scopes, ILogger<Reser
                 var expired = await scope.ServiceProvider.GetRequiredService<ISender>()
                     .Send(new ExpireReservationsCommand(), stoppingToken);
                 if (expired > 0) logger.LogInformation("Expired {Count} reservation(s)", expired);
+
+                using var reminderScope = scopes.CreateScope();
+                var reminded = await reminderScope.ServiceProvider.GetRequiredService<ISender>()
+                    .Send(new RemindExpiringReservationsCommand(), stoppingToken);
+                if (reminded > 0) logger.LogInformation("Reminded {Count} customer(s) their reservation ends soon", reminded);
 
                 using var paymentScope = scopes.CreateScope(); // a fresh DbContext
                 var settled = await paymentScope.ServiceProvider.GetRequiredService<ISender>()
