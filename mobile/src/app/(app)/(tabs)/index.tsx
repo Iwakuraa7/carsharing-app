@@ -279,6 +279,12 @@ export default function MapScreen() {
             busy={busy}
             error={rentalError}
             onAction={onRentalAction}
+            onReportDamage={() =>
+              router.push({
+                pathname: '/report-damage',
+                params: { rentalId: rental.id, during: rental.status === 'Inspection' ? 'inspection' : 'trip' },
+              })
+            }
           />
         ) : (
           selectedCar && (

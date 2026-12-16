@@ -221,6 +221,36 @@ The operator panel now covers the whole business, not just the fleet and verific
   - They include cancellations, unpaid trips, refunds and two blocked customers.
   - Live cars are not touched. It runs once.
 
+## Damage reports, fines and trip history (step 7)
+
+- **Damage reports (app):** the rental panel has a **Report damage** button during the inspection, and
+  **Report damage or an accident** while driving or parked.
+  - The customer picks where the damage is, describes it and adds 1–6 photos (camera or gallery, JPEG/PNG/WEBP/HEIC,
+    up to 10 MB each): `POST /api/rentals/{id}/damage` (multipart: `area`, `description`, `photos`).
+  - Damage already reported on the car is shown first (`GET /api/rentals/{id}/damage`), so it isn't reported twice.
+  - A report made during the inspection is proof the damage was there **before** the trip.
+  - Photos are stored privately in SeaweedFS (`damage/{reportId}/…`) and served by `GET /api/damage/{reportId}/photos/{photoId}`
+    only to the reporter, operators, and whoever has the car booked while the report is open.
+- **Damage reports (admin, `/damage`, `api/admin/damage`):** new reports wait for review.
+  - The operator sees the photos and decides: **confirm**, **dismiss** or **mark repaired** (repaired is final), with an
+    optional note the customer sees on their receipt. They can also send the car to service.
+  - **Who caused it?** Damage found at an inspection points to the previous completed trip in that car; damage reported
+    during a trip points to that trip. One click opens a fine for that customer, linked to the report.
+- **Fines (`api/admin/fines`, `/fines`):** issued from a customer page, a rental, or a damage report, with a type
+  (traffic ticket, parking, cleaning, damage, lost item, other), an amount and a reason the customer sees.
+  - The fine is **charged to the main card at once**. If the bank refuses, the customer owes it: like an unpaid trip,
+    it blocks booking (402 `unpaid_fine`) until they pay it in Account → Payment (`POST /api/me/fines/{id}/pay`) or an
+    operator charges again.
+  - Cancelling a paid fine refunds it to the card.
+  - Fine money is kept apart from trip money: its ledger rows have a `FineId` and no rental, so revenue stays
+    trips only. Reports show **fines collected** separately; customer debt and "owed by customers" include unpaid fines.
+  - The customer gets a push notification when a fine is issued or cancelled, and live `fineChanged` /
+    `damageChanged` events refresh both apps.
+- **Trip history (app, Trips tab):** every booking, newest first, loaded a page at a time (`GET /api/rentals?page&pageSize`).
+  Tapping one opens its **receipt** (`GET /api/rentals/{id}/receipt`): how the price adds up, the timeline, every
+  payment (deposit holds are shown as such, not charges), damage the customer reported, and fines for the trip.
+  The end-of-trip summary links to it too.
+
 ## Hardware-free by design
 
 The backend never talks to cars directly — only through `ICarGateway`.
@@ -271,4 +301,4 @@ Run the tests with `dotnet test backend/Carsharing.sln`.
 4. ✅ Pricing and billing (fake payments)
 5. ✅ Real-time updates (SignalR), push notifications
 6. ✅ Admin panel: rentals, customers, reports
-7. Fines, damage reports, trip history
+7. ✅ Fines, damage reports, trip history

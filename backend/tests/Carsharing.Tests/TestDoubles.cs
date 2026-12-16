@@ -52,3 +52,25 @@ public class RecordingPush : IPushNotifications
 
     public void Enqueue(Guid userId, PushMessage message) => _queued.Enqueue((userId, message));
 }
+
+/// <summary>File storage in memory.</summary>
+public class MemoryStorage : IFileStorage
+{
+    public Dictionary<string, byte[]> Objects { get; } = [];
+
+    public async Task UploadAsync(string objectKey, Stream content, long length, string contentType, CancellationToken ct = default)
+    {
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, ct);
+        Objects[objectKey] = buffer.ToArray();
+    }
+
+    public Task<Stream> OpenReadAsync(string objectKey, CancellationToken ct = default) =>
+        Task.FromResult<Stream>(new MemoryStream(Objects[objectKey]));
+
+    public Task DeleteAsync(string objectKey, CancellationToken ct = default)
+    {
+        Objects.Remove(objectKey);
+        return Task.CompletedTask;
+    }
+}

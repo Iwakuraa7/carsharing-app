@@ -1,6 +1,7 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Rentals;
 
 namespace Carsharing.Application.Features.Notifications;
@@ -66,4 +67,24 @@ public static class Notices
         "Documents need another look",
         reason,
         new Dictionary<string, string> { ["kind"] = "account_rejected" });
+
+    private static Dictionary<string, string> ForFine(Fine fine, string kind) =>
+        new() { ["kind"] = kind, ["fineId"] = fine.Id.ToString() };
+
+    public static PushMessage FineIssued(Fine fine) => fine.Status == FineStatus.Paid
+        ? new PushMessage(
+            $"Fine: {Money.Format(fine.AmountTyiyn)}",
+            $"{fine.Description} It has been charged to your card.",
+            ForFine(fine, "fine"))
+        : new PushMessage(
+            $"Fine to pay: {Money.Format(fine.AmountTyiyn)}",
+            $"{fine.Description} We couldn't charge your card. Pay it in Account → Payment to book again.",
+            ForFine(fine, "fine"));
+
+    public static PushMessage FineCancelled(Fine fine, bool refunded) => new(
+        "Fine cancelled",
+        refunded
+            ? $"Your {Money.Format(fine.AmountTyiyn)} fine was cancelled and the money is on its way back to your card."
+            : $"Your {Money.Format(fine.AmountTyiyn)} fine was cancelled. You don't need to pay it.",
+        ForFine(fine, "fine"));
 }

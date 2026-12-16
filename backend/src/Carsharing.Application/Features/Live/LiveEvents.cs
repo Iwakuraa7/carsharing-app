@@ -1,4 +1,6 @@
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Damage;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -25,6 +27,12 @@ public static class LiveEvents
 
     /// <summary><see cref="AccountChanged"/> to the customer and to operators: documents reviewed, account blocked or unblocked.</summary>
     public const string AccountChanged = "accountChanged";
+
+    /// <summary><see cref="FineChanged"/> to the customer and to operators: issued, paid or cancelled.</summary>
+    public const string FineChanged = "fineChanged";
+
+    /// <summary><see cref="DamageChanged"/> to operators: a new damage report, or a decision on one.</summary>
+    public const string DamageChanged = "damageChanged";
 }
 
 public record RentalChanged(Guid RentalId, Guid UserId, Guid CarId, RentalStatus Status, PaymentStatus PaymentStatus);
@@ -49,5 +57,9 @@ public record CarLive(
     public static CarLive From(Car c) => new(c.Id, c.Status, c.Latitude, c.Longitude, c.EnergyLevel,
         c.EstimatedRangeKm, c.OdometerKm, c.IsLocked, c.IsEngineEnabled, c.LastSeenAt);
 }
+
+public record FineChanged(Guid FineId, Guid UserId, FineStatus Status);
+
+public record DamageChanged(Guid ReportId, Guid CarId, DamageStatus Status);
 
 public record AccountChanged(Guid UserId, VerificationStatus VerificationStatus, bool IsBlocked = false);

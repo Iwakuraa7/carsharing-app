@@ -7,9 +7,10 @@ import { create } from 'zustand';
 import { useSession } from '@/auth/session';
 
 import { BILLING_KEY } from './billing';
+import { FINES_KEY } from './fines';
 import { createFleetHub } from './fleet-hub';
 import { getMe } from './me';
-import { ACTIVE_RENTAL_KEY, type PaymentStatus, type Rental, type RentalStatus } from './rentals';
+import { ACTIVE_RENTAL_KEY, receiptKey, TRIPS_KEY, type PaymentStatus, type Rental, type RentalStatus } from './rentals';
 
 /** Whether the live connection is up. Screens poll slowly while it is, and fall back to fast polling when not. */
 export const useLive = create<{ connected: boolean }>()(() => ({ connected: false }));
@@ -68,6 +69,12 @@ export function useLiveUpdates() {
     hub.on('carStatusChanged', refreshCars);
     // Documents approved or rejected: reload the user, which moves the app to the right screens.
     hub.on('accountChanged', () => getMe().catch(() => {}));
+    // A fine was issued, paid or cancelled: it changes what is owed (and may block booking).
+    hub.on('fineChanged', () => {
+      queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+      queryClient.invalidateQueries({ queryKey: FINES_KEY });
+      queryClient.invalidateQueries({ queryKey: ['receipt'] });
+    });
 
     hub.onreconnecting(() => useLive.setState({ connected: false }));
     hub.onreconnected(() => {
@@ -109,6 +116,8 @@ function onRentalChanged(queryClient: QueryClient, event: RentalChanged) {
   queryClient.invalidateQueries({ queryKey: ACTIVE_RENTAL_KEY });
   queryClient.invalidateQueries({ queryKey: ['rental', event.rentalId] });
   queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+  queryClient.invalidateQueries({ queryKey: TRIPS_KEY });
+  queryClient.invalidateQueries({ queryKey: receiptKey(event.rentalId) });
 }
 
 function debounce(fn: () => void, ms: number) {

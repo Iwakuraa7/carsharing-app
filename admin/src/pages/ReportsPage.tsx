@@ -108,9 +108,14 @@ export function ReportsPage() {
               note={`${data.totals.newCustomers} signed up`} />
             <Tile label="Distance" value={`${data.totals.distanceKm.toLocaleString('ru-RU')} km`} metric="distanceKm" totals={data.totals} previous={data.previous} />
             <div className="tile">
+              <span className="tile-label">Fines collected</span>
+              <span className="tile-value">{formatSom(roundSom(data.totals.finesTyiyn))}</span>
+              <span className="muted small">not part of revenue</span>
+            </div>
+            <div className="tile">
               <span className="tile-label">Owed by customers</span>
               <span className={`tile-value ${data.outstandingDebtTyiyn > 0 ? 'danger-text' : ''}`}>{formatSom(roundSom(data.outstandingDebtTyiyn))}</span>
-              <span className="muted small">right now, all time</span>
+              <span className="muted small">trips and fines, right now</span>
             </div>
           </div>
           <p className="muted small">Arrows compare with the {days} days before.</p>

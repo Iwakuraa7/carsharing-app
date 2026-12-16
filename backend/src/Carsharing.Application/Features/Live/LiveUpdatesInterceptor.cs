@@ -1,5 +1,7 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Damage;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -20,9 +22,10 @@ public sealed class LiveUpdatesInterceptor(ILiveUpdates live, ILogger<LiveUpdate
     private Changes? _pending;
 
     private sealed record Changes(List<RentalChanged> Rentals, List<CarLive> Cars, List<CarStatusChanged> CarStatuses,
-        List<AccountChanged> Accounts)
+        List<AccountChanged> Accounts, List<FineChanged> Fines, List<DamageChanged> Damage)
     {
-        public bool IsEmpty => Rentals.Count == 0 && Cars.Count == 0 && Accounts.Count == 0;
+        public bool IsEmpty => Rentals.Count == 0 && Cars.Count == 0 && Accounts.Count == 0 && Fines.Count == 0 &&
+                               Damage.Count == 0;
     }
 
     public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
@@ -64,7 +67,7 @@ public sealed class LiveUpdatesInterceptor(ILiveUpdates live, ILogger<LiveUpdate
         if (context is null) return null;
         context.ChangeTracker.DetectChanges();
 
-        var changes = new Changes([], [], [], []);
+        var changes = new Changes([], [], [], [], [], []);
         foreach (var entry in context.ChangeTracker.Entries())
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified)) continue;
@@ -85,6 +88,14 @@ public sealed class LiveUpdatesInterceptor(ILiveUpdates live, ILogger<LiveUpdate
                 case User u when !added && (Changed(entry, nameof(User.VerificationStatus)) ||
                                             Changed(entry, nameof(User.BlockedAt))):
                     changes.Accounts.Add(new AccountChanged(u.Id, u.VerificationStatus, u.IsBlocked));
+                    break;
+
+                case Fine f:
+                    changes.Fines.Add(new FineChanged(f.Id, f.UserId, f.Status));
+                    break;
+
+                case DamageReport d:
+                    changes.Damage.Add(new DamageChanged(d.Id, d.CarId, d.Status));
                     break;
             }
         }
@@ -116,6 +127,15 @@ public sealed class LiveUpdatesInterceptor(ILiveUpdates live, ILogger<LiveUpdate
                 await live.ToUserAsync(account.UserId, LiveEvents.AccountChanged, account, ct);
                 await live.ToOperatorsAsync(LiveEvents.AccountChanged, account, ct);
             }
+
+            foreach (var fine in changes.Fines)
+            {
+                await live.ToUserAsync(fine.UserId, LiveEvents.FineChanged, fine, ct);
+                await live.ToOperatorsAsync(LiveEvents.FineChanged, fine, ct);
+            }
+
+            foreach (var damage in changes.Damage)
+                await live.ToOperatorsAsync(LiveEvents.DamageChanged, damage, ct);
 
             if (changes.Cars.Count == 0) return;
             await live.ToOperatorsAsync(LiveEvents.CarsChanged, changes.Cars, ct);

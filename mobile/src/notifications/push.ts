@@ -71,7 +71,7 @@ export async function unregisterPush(): Promise<void> {
 /** Where a tapped notification takes the user, from the `kind` the backend puts in its data. */
 function openFrom(response: Notifications.NotificationResponse) {
   const kind = response.notification.request.content.data?.kind;
-  if (kind === 'payment_failed' || kind === 'refund') router.navigate('/account');
+  if (kind === 'payment_failed' || kind === 'refund' || kind === 'fine') router.navigate('/account');
   else if (typeof kind === 'string' && kind !== 'account_rejected') router.navigate('/');
   // account_* : the session update already shows the right screen.
 }

@@ -6,6 +6,9 @@ import { useLive, useLiveUpdates } from './api/live'
 import { useSession } from './auth/session'
 import { formatPhone } from './format'
 import { CustomersPage } from './pages/CustomersPage'
+import { DamageDetailPage } from './pages/DamageDetailPage'
+import { DamagePage } from './pages/DamagePage'
+import { FinesPage } from './pages/FinesPage'
 import { LoginPage } from './pages/LoginPage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { RentalDetailPage } from './pages/RentalDetailPage'
@@ -48,6 +51,8 @@ export default function App() {
           <NavLink to="/fleet">Fleet</NavLink>
           <NavLink to="/rentals">Rentals</NavLink>
           <NavLink to="/customers">Customers</NavLink>
+          <NavLink to="/damage">Damage</NavLink>
+          <NavLink to="/fines">Fines</NavLink>
           <NavLink to="/payments">Payments</NavLink>
           <NavLink to="/reports">Reports</NavLink>
           <NavLink to="/users">Verification</NavLink>
@@ -73,6 +78,9 @@ export default function App() {
           <Route path="/rentals/:id" element={<RentalDetailPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/damage" element={<DamagePage />} />
+          <Route path="/damage/:id" element={<DamageDetailPage />} />
+          <Route path="/fines" element={<FinesPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/users/:id" element={<UserDetailPage />} />

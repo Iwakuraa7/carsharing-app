@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useLive } from '@/api/live';
@@ -71,6 +72,16 @@ export function RentalSummary({ rental: ended, onOpenPayment, onClose }: RentalS
         </>
       ) : (
         <Button title="Done" onPress={onClose} />
+      )}
+      {rental.status === 'Completed' && (
+        <Button
+          title="Full receipt"
+          variant="ghost"
+          onPress={() => {
+            onClose();
+            router.push({ pathname: '/trip/[id]', params: { id: rental.id } });
+          }}
+        />
       )}
     </View>
   );

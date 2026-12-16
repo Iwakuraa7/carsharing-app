@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { Fine } from './fines';
 import type { Rental } from './rentals';
 
 export interface PaymentCard {
@@ -23,9 +24,12 @@ export interface UnpaidTrip {
 export interface Billing {
   cards: PaymentCard[];
   unpaidTrips: UnpaidTrip[];
+  /** Everything owed: unpaid trips and unpaid fines. */
   amountDueTyiyn: number;
   /** Blocked on the card when booking, released after the trip. */
   depositTyiyn: number;
+  /** Fines the bank refused when they were issued; they block booking like unpaid trips. */
+  unpaidFines: Fine[];
 }
 
 export interface NewCard {

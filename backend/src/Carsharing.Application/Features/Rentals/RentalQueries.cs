@@ -43,8 +43,8 @@ public class GetRentalHandler(IApplicationDbContext db, ICurrentUser currentUser
     }
 }
 
-/// <summary>The customer's past rentals, newest first.</summary>
-public record GetMyRentalsQuery : IRequest<List<RentalDto>>;
+/// <summary>The customer's rentals, newest first, a page at a time.</summary>
+public record GetMyRentalsQuery(int Page = 1, int PageSize = 50) : IRequest<List<RentalDto>>;
 
 public class GetMyRentalsHandler(IApplicationDbContext db, ICurrentUser currentUser, TimeProvider clock)
     : IRequestHandler<GetMyRentalsQuery, List<RentalDto>>
@@ -56,10 +56,11 @@ public class GetMyRentalsHandler(IApplicationDbContext db, ICurrentUser currentU
         var rows = await db.Rentals.AsNoTracking()
             .Where(r => r.UserId == userId)
             .OrderByDescending(r => r.ReservedAt)
-            .Take(50)
+            .Skip((Math.Max(1, request.Page) - 1) * Math.Clamp(request.PageSize, 1, 100))
+            .Take(Math.Clamp(request.PageSize, 1, 100))
             .Join(db.Cars.AsNoTracking(), r => r.CarId, c => c.Id, (r, c) => new { Rental = r, Car = c })
             .ToListAsync(ct);
 
-        return rows.Select(x => RentalDto.From(x.Rental, x.Car, now)).ToList();
+        return rows.OrderByDescending(x => x.Rental.ReservedAt).Select(x => RentalDto.From(x.Rental, x.Car, now)).ToList();
     }
 }

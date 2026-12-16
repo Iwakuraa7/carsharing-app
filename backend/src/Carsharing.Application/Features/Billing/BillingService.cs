@@ -3,6 +3,7 @@ using Carsharing.Application.Common;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
 using Carsharing.Application.Features.Notifications;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public class BillingService(
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
-    /// <summary>Refuses to book while an earlier trip is unpaid.</summary>
+    /// <summary>Refuses to book while an earlier trip or a fine is unpaid.</summary>
     public async Task EnsureNoDebtAsync(Guid userId, CancellationToken ct)
     {
         var due = await db.Rentals
@@ -44,6 +45,14 @@ public class BillingService(
             throw new PaymentRequiredException(
                 $"You have an unpaid trip ({Money.Format(due)}). Pay for it in Account → Payment to book again.",
                 "unpaid_trip");
+
+        var fines = await db.Fines
+            .Where(f => f.UserId == userId && f.Status == FineStatus.Unpaid)
+            .SumAsync(f => f.AmountTyiyn, ct);
+        if (fines > 0)
+            throw new PaymentRequiredException(
+                $"You have an unpaid fine ({Money.Format(fines)}). Pay it in Account → Payment to book again.",
+                "unpaid_fine");
     }
 
     public async Task<PaymentCard?> DefaultCardAsync(Guid userId, CancellationToken ct) =>
@@ -215,6 +224,54 @@ public class BillingService(
         if (error is not null)
             throw new ConflictException($"The bank refused the refund: {error} {Money.Format(amount - remaining)} was refunded.");
     }
+
+    /// <summary>
+    /// Charges a fine to <paramref name="card"/>. A refusal is logged and leaves the fine unpaid (it then blocks
+    /// booking); the caller decides whether that is an error. Saves either way.
+    /// </summary>
+    /// <returns>Whether the fine is now paid, and the bank's answer if not.</returns>
+    public async Task<(bool Paid, string? Error)> ChargeFineAsync(Fine fine, PaymentCard card, Guid? operatorId,
+        CancellationToken ct)
+    {
+        if (fine.Status != FineStatus.Unpaid) throw new ConflictException("This fine is not waiting for payment.");
+        if (card.IsExpiredAt(Now))
+        {
+            await db.SaveChangesAsync(ct);
+            return (false, $"The card {card.Label} has expired.");
+        }
+
+        var result = await provider.ChargeAsync(card.ProviderToken, fine.AmountTyiyn, $"{fine.Id}:fine:{Guid.NewGuid():N}", ct);
+        var payment = Log(fine.UserId, null, card.Id, PaymentKind.Charge, fine.AmountTyiyn, result);
+        payment.FineId = fine.Id;
+        payment.OperatorId = operatorId;
+        payment.Note = Truncate($"Fine: {fine.Description}", 300);
+        if (result.Success) fine.MarkPaid(result.Reference!, Now);
+
+        await db.SaveChangesAsync(ct);
+        return (result.Success, result.Error);
+    }
+
+    /// <summary>Gives back the money of a paid fine that is being cancelled. Throws if the bank refuses.</summary>
+    public async Task RefundFineAsync(Fine fine, string reason, Guid operatorId, CancellationToken ct)
+    {
+        var charge = await db.Payments.FirstOrDefaultAsync(p =>
+            p.FineId == fine.Id && p.Succeeded && p.Kind == PaymentKind.Charge && p.ProviderReference == fine.PaymentReference, ct);
+        if (charge is null) throw new ConflictException("The payment of this fine was not found.");
+
+        var result = await provider.RefundAsync(charge.ProviderReference!, fine.AmountTyiyn, $"{charge.Id}:refund:{Guid.NewGuid():N}", ct);
+        var refund = Log(fine.UserId, null, charge.CardId, PaymentKind.Refund, fine.AmountTyiyn, result);
+        refund.FineId = fine.Id;
+        refund.RefundOfId = charge.Id;
+        refund.OperatorId = operatorId;
+        refund.Note = Truncate(reason, 300);
+        if (!result.Success)
+        {
+            await db.SaveChangesAsync(ct);
+            throw new ConflictException($"The bank refused the refund: {result.Error}");
+        }
+    }
+
+    private static string Truncate(string text, int max) => text.Length > max ? text[..max] : text;
 
     private async Task ReleaseAsync(Rental rental, CancellationToken ct)
     {

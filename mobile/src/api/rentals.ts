@@ -1,5 +1,7 @@
 import type { CarClass } from './cars';
 import { api } from './client';
+import type { DamageReport } from './damage';
+import type { Fine } from './fines';
 
 export type RentalStatus = 'Reserved' | 'Inspection' | 'Driving' | 'Parked' | 'Completed' | 'Cancelled';
 export type CancellationReason = 'ByCustomer' | 'ReservationExpired' | 'ByOperator';
@@ -78,3 +80,53 @@ export const park = (id: string) => api<Rental>(`/api/rentals/${id}/park`, { met
 export const finishRental = (id: string) => api<Rental>(`/api/rentals/${id}/finish`, { method: 'POST' });
 
 export const cancelRental = (id: string) => api<Rental>(`/api/rentals/${id}/cancel`, { method: 'POST' });
+
+// ---- Trip history ----
+
+export const TRIPS_KEY = ['trips'] as const;
+export const TRIPS_PAGE_SIZE = 20;
+
+/** The customer's rentals, newest first. */
+export const getMyRentals = (page: number) => api<Rental[]>(`/api/rentals?page=${page}&pageSize=${TRIPS_PAGE_SIZE}`);
+
+export type RentalEventType =
+  | 'Reserved'
+  | 'InspectionStarted'
+  | 'DrivingStarted'
+  | 'Parked'
+  | 'DrivingResumed'
+  | 'Completed'
+  | 'Cancelled';
+
+export interface RentalEvent {
+  type: RentalEventType;
+  actor: 'Customer' | 'Operator' | 'System';
+  at: string;
+  latitude: number | null;
+  longitude: number | null;
+  odometerKm: number | null;
+}
+
+export type PaymentKind = 'Hold' | 'Release' | 'Capture' | 'Charge' | 'Refund';
+
+export interface ReceiptPayment {
+  kind: PaymentKind;
+  succeeded: boolean;
+  amountTyiyn: number;
+  cardLabel: string | null;
+  createdAt: string;
+  /** Why money was refunded. */
+  note: string | null;
+}
+
+export interface TripReceipt {
+  rental: Rental;
+  events: RentalEvent[];
+  payments: ReceiptPayment[];
+  damage: DamageReport[];
+  fines: Fine[];
+}
+
+export const receiptKey = (rentalId: string) => ['receipt', rentalId] as const;
+
+export const getReceipt = (rentalId: string) => api<TripReceipt>(`/api/rentals/${rentalId}/receipt`);

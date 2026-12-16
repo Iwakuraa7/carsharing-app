@@ -1,8 +1,10 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
+using Carsharing.Application.Features.Admin.Fines;
 using Carsharing.Application.Features.Admin.Rentals;
 using Carsharing.Application.Features.Admin.Users;
 using Carsharing.Application.Features.Notifications;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -96,7 +98,8 @@ public class GetCustomersHandler(IApplicationDbContext db)
             Trips = db.Rentals.Count(r => r.UserId == u.Id && r.Status == RentalStatus.Completed),
             Spent = db.Rentals.Where(r => r.UserId == u.Id).Sum(r => r.PaidTyiyn - r.RefundedTyiyn),
             Debt = db.Rentals.Where(r => r.UserId == u.Id && r.PaymentStatus == PaymentStatus.Unpaid)
-                .Sum(r => r.TotalPriceTyiyn - r.PaidTyiyn),
+                       .Sum(r => r.TotalPriceTyiyn - r.PaidTyiyn) +
+                   db.Fines.Where(f => f.UserId == u.Id && f.Status == FineStatus.Unpaid).Sum(f => f.AmountTyiyn),
             LastTripAt = db.Rentals.Where(r => r.UserId == u.Id).Max(r => (DateTime?)r.ReservedAt)
         });
 
@@ -135,7 +138,8 @@ public record CustomerStats(
     int DrivingSeconds,
     int DistanceKm,
     DateTime? FirstTripAt,
-    DateTime? LastTripAt);
+    DateTime? LastTripAt,
+    long FinesPaidTyiyn = 0);
 
 public record CustomerCardDto(Guid Id, string Label, int ExpMonth, int ExpYear, bool IsDefault, DateTime CreatedAt, DateTime? RemovedAt);
 
@@ -151,7 +155,8 @@ public record CustomerDetailsDto(
     int Phones,
     CustomerStats Stats,
     IReadOnlyList<CustomerCardDto> Cards,
-    IReadOnlyList<AdminRentalDto> Rentals);
+    IReadOnlyList<AdminRentalDto> Rentals,
+    IReadOnlyList<AdminFineDto> Fines);
 
 /// <summary>Everything about one customer's activity: trips, money, cards. Documents come from the users API.</summary>
 public record GetCustomerQuery(Guid Id) : IRequest<CustomerDetailsDto>;
@@ -171,16 +176,18 @@ public class GetCustomerHandler(IApplicationDbContext db, TimeProvider clock) : 
 
         var rentals = await db.Rentals.AsNoTracking().Where(r => r.UserId == user.Id).ToListAsync(ct);
         var completed = rentals.Where(r => r.Status == RentalStatus.Completed).ToList();
+        var fines = await AdminFineDto.LoadAsync(db, db.Fines.Where(f => f.UserId == user.Id), ct);
         var stats = new CustomerStats(
             completed.Count,
             rentals.Count(r => r.Status == RentalStatus.Cancelled),
             rentals.Sum(r => r.PaidTyiyn - r.RefundedTyiyn),
             rentals.Sum(r => r.RefundedTyiyn),
-            rentals.Sum(r => r.AmountDueTyiyn),
+            rentals.Sum(r => r.AmountDueTyiyn) + fines.Where(f => f.Status == FineStatus.Unpaid).Sum(f => f.AmountTyiyn),
             completed.Sum(r => r.DrivingSeconds),
             completed.Sum(r => r.StartOdometerKm is { } s && r.EndOdometerKm is { } e ? Math.Max(0, e - s) : 0),
             completed.Count > 0 ? completed.Min(r => r.ReservedAt) : null,
-            completed.Count > 0 ? completed.Max(r => r.ReservedAt) : null);
+            completed.Count > 0 ? completed.Max(r => r.ReservedAt) : null,
+            fines.Where(f => f.Status == FineStatus.Paid).Sum(f => f.AmountTyiyn));
 
         var cards = await db.PaymentCards.AsNoTracking()
             .Where(c => c.UserId == user.Id)
@@ -202,7 +209,8 @@ public class GetCustomerHandler(IApplicationDbContext db, TimeProvider clock) : 
             user.Id, user.PhoneNumber, user.FullName, user.VerificationStatus, user.CreatedAt,
             user.IsBlocked, user.BlockReason, user.BlockedAt, phones, stats,
             cards.Select(c => new CustomerCardDto(c.Id, c.Label, c.ExpMonth, c.ExpYear, c.IsDefault, c.CreatedAt, c.RemovedAt)).ToList(),
-            recent);
+            recent,
+            fines);
     }
 }
 

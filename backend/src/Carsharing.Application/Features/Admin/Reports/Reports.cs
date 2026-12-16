@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using Carsharing.Domain.Users;
@@ -30,6 +31,8 @@ public static class BishkekTime
 /// (paid minus refunded), so a day's numbers don't change later except through refunds.
 /// </summary>
 /// <param name="UtilizationPercent">Share of the fleet's time spent with a customer (from unlocking to the end).</param>
+/// <param name="FinesTyiyn">Fines collected in the period (charged minus refunded), counted when the money moved.
+/// Not part of <paramref name="RevenueTyiyn"/>, which is trips only.</param>
 public record ReportTotals(
     int Trips,
     int Cancelled,
@@ -40,7 +43,8 @@ public record ReportTotals(
     int DistanceKm,
     int NewCustomers,
     int ActiveCustomers,
-    double UtilizationPercent);
+    double UtilizationPercent,
+    long FinesTyiyn);
 
 public record ReportDay(DateOnly Date, int Trips, int Cancelled, long RevenueTyiyn, int NewCustomers);
 
@@ -137,12 +141,22 @@ public class GetReportHandler(IApplicationDbContext db) : IRequestHandler<GetRep
             .ToListAsync(ct);
 
         var debt = await db.Rentals.AsNoTracking()
-            .Where(r => r.PaymentStatus == PaymentStatus.Unpaid)
-            .SumAsync(r => r.TotalPriceTyiyn - r.PaidTyiyn, ct);
+                       .Where(r => r.PaymentStatus == PaymentStatus.Unpaid)
+                       .SumAsync(r => r.TotalPriceTyiyn - r.PaidTyiyn, ct) +
+                   await db.Fines.AsNoTracking().Where(f => f.Status == FineStatus.Unpaid).SumAsync(f => f.AmountTyiyn, ct);
+
+        // Fine money moves on its own (charged when issued or paid later), so it is counted when it moved.
+        var fineMoney = await db.Payments.AsNoTracking()
+            .Where(p => p.FineId != null && p.Succeeded && p.CreatedAt >= previousFromUtc && p.CreatedAt < toUtc &&
+                        (p.Kind == PaymentKind.Charge || p.Kind == PaymentKind.Refund))
+            .Select(p => new { p.CreatedAt, Amount = p.Kind == PaymentKind.Refund ? -p.AmountTyiyn : p.AmountTyiyn })
+            .ToListAsync(ct);
 
         var periodSeconds = (double)days * 86_400;
-        var totals = Totals(rentals, signUps.Count(t => t >= fromUtc), cars.Count, periodSeconds);
-        var previous = Totals(previousRentals, signUps.Count(t => t < fromUtc), cars.Count, periodSeconds);
+        var totals = Totals(rentals, signUps.Count(t => t >= fromUtc), cars.Count, periodSeconds,
+            fineMoney.Where(p => p.CreatedAt >= fromUtc).Sum(p => p.Amount));
+        var previous = Totals(previousRentals, signUps.Count(t => t < fromUtc), cars.Count, periodSeconds,
+            fineMoney.Where(p => p.CreatedAt < fromUtc).Sum(p => p.Amount));
 
         var completed = rentals.Where(r => r.Status == RentalStatus.Completed).ToList();
         var byDay = Enumerable.Range(0, days).Select(i =>
@@ -184,7 +198,8 @@ public class GetReportHandler(IApplicationDbContext db) : IRequestHandler<GetRep
         return new ReportDto(request.From, request.To, totals, previous, debt, byDay, hours, classes, perCar);
     }
 
-    private static ReportTotals Totals(List<ReportRental> rentals, int newCustomers, int carCount, double periodSeconds)
+    private static ReportTotals Totals(List<ReportRental> rentals, int newCustomers, int carCount, double periodSeconds,
+        long fines)
     {
         var trips = rentals.Where(r => r.Status == RentalStatus.Completed).ToList();
         var rented = rentals.Sum(r => (double)r.RentedSeconds);
@@ -198,7 +213,8 @@ public class GetReportHandler(IApplicationDbContext db) : IRequestHandler<GetRep
             trips.Sum(r => r.DistanceKm),
             newCustomers,
             trips.Select(r => r.UserId).Distinct().Count(),
-            carCount == 0 ? 0 : Math.Round(Math.Min(100, rented / (carCount * periodSeconds) * 100), 1));
+            carCount == 0 ? 0 : Math.Round(Math.Min(100, rented / (carCount * periodSeconds) * 100), 1),
+            fines);
     }
 }
 

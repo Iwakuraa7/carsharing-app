@@ -1,5 +1,7 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Damage;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
@@ -22,6 +24,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<DamageReport> DamageReports => Set<DamageReport>();
+    public DbSet<DamagePhoto> DamagePhotos => Set<DamagePhoto>();
+    public DbSet<Fine> Fines => Set<Fine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -131,6 +136,42 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(p => p.Note).HasMaxLength(300);
             e.Ignore(p => p.IsMoneyIn);
             e.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(p => p.FineId);
+        });
+
+        modelBuilder.Entity<DamageReport>(e =>
+        {
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            e.HasIndex(x => x.CarId);
+            e.HasIndex(x => x.RentalId);
+            e.Property(x => x.Area).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(DamageReport.MaxDescriptionLength);
+            e.Property(x => x.ReviewNote).HasMaxLength(500);
+            e.Ignore(x => x.IsOpen);
+            e.HasOne<Car>().WithMany().HasForeignKey(x => x.CarId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ReporterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Photos).WithOne().HasForeignKey(p => p.ReportId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DamagePhoto>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever(); // added to a tracked report, like RentalEvent
+            e.Property(x => x.ObjectKey).HasMaxLength(200);
+            e.Property(x => x.ContentType).HasMaxLength(50);
+        });
+
+        modelBuilder.Entity<Fine>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.HasIndex(x => x.IssuedAt);
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(Fine.MaxDescriptionLength);
+            e.Property(x => x.CancelReason).HasMaxLength(Fine.MaxDescriptionLength);
+            e.Property(x => x.PaymentReference).HasMaxLength(200);
+            e.Property(x => x.Status).IsConcurrencyToken(); // paid by the customer while an operator cancels it
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<RentalEvent>(e =>

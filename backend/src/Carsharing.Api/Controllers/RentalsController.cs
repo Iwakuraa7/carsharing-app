@@ -1,4 +1,7 @@
+using Carsharing.Application.Features.Damage;
+using Carsharing.Application.Features.Profile.UploadDocument;
 using Carsharing.Application.Features.Rentals;
+using Carsharing.Domain.Damage;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,8 +33,44 @@ public class RentalsController(ISender sender) : ControllerBase
     public async Task<IActionResult> GetActive(CancellationToken ct) =>
         await sender.Send(new GetActiveRentalQuery(), ct) is { } rental ? Ok(rental) : NoContent();
 
+    /// <summary>The customer's rentals, newest first (trip history).</summary>
     [HttpGet]
-    public Task<List<RentalDto>> GetMine(CancellationToken ct) => sender.Send(new GetMyRentalsQuery(), ct);
+    public Task<List<RentalDto>> GetMine([FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default) =>
+        sender.Send(new GetMyRentalsQuery(page, pageSize), ct);
+
+    /// <summary>The receipt of a trip: price, steps, payments, damage reported and fines.</summary>
+    [HttpGet("{id:guid}/receipt")]
+    public Task<TripReceiptDto> Receipt(Guid id, CancellationToken ct) => sender.Send(new GetTripReceiptQuery(id), ct);
+
+    /// <summary>Damage already known on the rental's car, so it isn't reported twice.</summary>
+    [HttpGet("{id:guid}/damage")]
+    public Task<List<KnownDamageDto>> KnownDamage(Guid id, CancellationToken ct) => sender.Send(new GetCarDamageQuery(id), ct);
+
+    /// <summary>
+    /// Report damage or dirt with 1-6 photos (multipart: <c>area</c>, <c>description</c>, <c>photos</c>).
+    /// During the inspection it shows the damage was there before the trip.
+    /// </summary>
+    [HttpPost("{id:guid}/damage")]
+    [RequestSizeLimit(DamageReport.MaxPhotos * UploadDocumentCommandValidator.MaxBytes + 1024 * 1024)]
+    public async Task<DamageReportDto> ReportDamage(Guid id, [FromForm] DamageArea area, [FromForm] string? description,
+        [FromForm] List<IFormFile> photos, CancellationToken ct)
+    {
+        var streams = new List<Stream>();
+        try
+        {
+            var uploads = photos.Select(f =>
+            {
+                var stream = f.OpenReadStream();
+                streams.Add(stream);
+                return new UploadedPhoto(stream, f.Length, f.ContentType ?? "");
+            }).ToList();
+            return await sender.Send(new ReportDamageCommand(id, area, description ?? "", uploads), ct);
+        }
+        finally
+        {
+            foreach (var stream in streams) await stream.DisposeAsync();
+        }
+    }
 
     [HttpGet("{id:guid}")]
     public Task<RentalDto> Get(Guid id, CancellationToken ct) => sender.Send(new GetRentalQuery(id), ct);

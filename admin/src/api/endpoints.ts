@@ -2,6 +2,9 @@ import { clearSession, getSession, setSession } from '../auth/session'
 import { api, request } from './client'
 import type {
   AdminCar,
+  AdminDamage,
+  AdminDamageDetail,
+  AdminFine,
   AdminPayment,
   AdminRental,
   AdminRentalDetail,
@@ -13,7 +16,10 @@ import type {
   CustomerFilter,
   CustomerListItem,
   CustomerSort,
+  DamageStatus,
   DocumentType,
+  FineStatus,
+  IssueFine,
   PagedResult,
   RentalFilter,
   Report,
@@ -139,4 +145,40 @@ export async function downloadRentalsCsv(from: string, to: string) {
   const link = Object.assign(document.createElement('a'), { href: url, download: name ?? `rentals-${from}-${to}.csv` })
   link.click()
   URL.revokeObjectURL(url)
+}
+
+// ---- Fines ----
+
+export function getFines(params: { status?: FineStatus; userId?: string; page: number; pageSize: number }) {
+  const query = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) })
+  if (params.status) query.set('status', params.status)
+  if (params.userId) query.set('userId', params.userId)
+  return api<PagedResult<AdminFine>>(`/api/admin/fines?${query}`)
+}
+
+export const issueFine = (fine: IssueFine) => api<AdminFine>('/api/admin/fines', { method: 'POST', body: fine })
+
+export const chargeFine = (id: string) => api<AdminFine>(`/api/admin/fines/${id}/charge`, { method: 'POST' })
+
+export const cancelFine = (id: string, reason: string) =>
+  api<AdminFine>(`/api/admin/fines/${id}/cancel`, { method: 'POST', body: { reason } })
+
+// ---- Damage ----
+
+export function getDamageReports(params: { status?: DamageStatus; carId?: string; page: number; pageSize: number }) {
+  const query = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) })
+  if (params.status) query.set('status', params.status)
+  if (params.carId) query.set('carId', params.carId)
+  return api<PagedResult<AdminDamage>>(`/api/admin/damage?${query}`)
+}
+
+export const getDamageReport = (id: string) => api<AdminDamageDetail>(`/api/admin/damage/${id}`)
+
+export const reviewDamage = (id: string, status: DamageStatus, note: string | null) =>
+  api<AdminDamageDetail>(`/api/admin/damage/${id}/review`, { method: 'POST', body: { status, note } })
+
+/** Damage photos need the auth header, so they're downloaded as blobs. */
+export async function getDamagePhotoBlob(reportId: string, photoId: string) {
+  const response = await request(`/api/damage/${reportId}/photos/${photoId}`)
+  return response.blob()
 }

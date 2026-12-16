@@ -18,6 +18,10 @@ public class Payment
     public string? ProviderReference { get; set; }
     public string? Error { get; set; }
 
+    /// <summary>The fine this charge or refund is for. Fine payments have no <see cref="RentalId"/>, so a
+    /// rental's own money (captures, charges, refunds) is never mixed with fines.</summary>
+    public Guid? FineId { get; set; }
+
     /// <summary>For a refund: the capture or charge it returns money from.</summary>
     public Guid? RefundOfId { get; set; }
 

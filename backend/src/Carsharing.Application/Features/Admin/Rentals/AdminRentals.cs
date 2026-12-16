@@ -179,12 +179,7 @@ public class GetRentalDetailHandler(IApplicationDbContext db, TimeProvider clock
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == rental.UserId, ct);
         var now = clock.GetUtcNow().UtcDateTime;
 
-        var events = await db.RentalEvents.AsNoTracking()
-            .Where(e => e.RentalId == rental.Id)
-            .OrderBy(e => e.At).ThenBy(e => e.Type)
-            .Select(e => new RentalEventDto(e.Type, e.Actor, e.At, e.Latitude, e.Longitude, e.OdometerKm))
-            .ToListAsync(ct);
-        if (events.Count == 0) events = Reconstruct(rental); // rentals from before the event log existed
+        var events = await TimelineAsync(db, rental, ct);
 
         var payments = await new Payments.GetPaymentsHandler(db)
             .Handle(new Payments.GetPaymentsQuery(rental.Id, PageSize: 200), ct);
@@ -207,6 +202,17 @@ public class GetRentalDetailHandler(IApplicationDbContext db, TimeProvider clock
             rental.EndLocation?.X,
             events,
             payments.Items.OrderBy(p => p.CreatedAt).ToList());
+    }
+
+    /// <summary>The rental's steps in order. Rentals from before the event log get them from their timestamps.</summary>
+    internal static async Task<List<RentalEventDto>> TimelineAsync(IApplicationDbContext db, Rental rental, CancellationToken ct)
+    {
+        var events = await db.RentalEvents.AsNoTracking()
+            .Where(e => e.RentalId == rental.Id)
+            .OrderBy(e => e.At).ThenBy(e => e.Type)
+            .Select(e => new RentalEventDto(e.Type, e.Actor, e.At, e.Latitude, e.Longitude, e.OdometerKm))
+            .ToListAsync(ct);
+        return events.Count > 0 ? events : Reconstruct(rental);
     }
 
     /// <summary>The main steps, from the rental's own timestamps (parking pauses can't be recovered).</summary>

@@ -231,3 +231,13 @@ details.card[open] summary { margin-bottom: 12px; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); font-size: 13px;
 }
+
+/* Fines and damage */
+.badge.fine-Unpaid, .badge.damage-New { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.badge.fine-Paid, .badge.damage-Repaired { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.badge.fine-Cancelled, .badge.damage-Dismissed { color: var(--muted); background: var(--surface-2); }
+.badge.damage-Confirmed { color: var(--warning); background: color-mix(in srgb, var(--warning) 14%, transparent); }
+.strike { text-decoration: line-through; }
+td.wrap-cell, div.wrap-cell { white-space: normal; max-width: 360px; }
+.plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.doc.thumb img, .doc.thumb .doc-placeholder { aspect-ratio: 1; object-fit: cover; }

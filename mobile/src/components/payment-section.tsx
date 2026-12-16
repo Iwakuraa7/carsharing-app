@@ -14,6 +14,8 @@ import {
   type UnpaidTrip,
 } from '@/api/billing';
 import { errorMessage } from '@/api/client';
+import { FINES_KEY, payFine, type Fine } from '@/api/fines';
+import { FineCard } from '@/components/fine-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { Notice } from '@/components/ui/notice';
@@ -23,7 +25,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirm } from '@/utils/confirm';
 import { formatSom } from '@/utils/rental';
 
-/** Account → Payment: unpaid trips first (they block booking), then the cards. */
+/** Account → Payment: unpaid trips and fines first (they block booking), then the cards. */
 export function PaymentSection() {
   const theme = useTheme();
   const billing = useQuery({ queryKey: BILLING_KEY, queryFn: getBilling });
@@ -32,7 +34,7 @@ export function PaymentSection() {
   if (billing.isPending) return <ActivityIndicator />;
   if (billing.isError) return <Notice tone="danger" message={errorMessage(billing.error)} />;
 
-  const { cards, unpaidTrips, depositTyiyn } = billing.data;
+  const { cards, unpaidTrips, unpaidFines, depositTyiyn } = billing.data;
 
   return (
     <View style={styles.section}>
@@ -40,6 +42,10 @@ export function PaymentSection() {
 
       {unpaidTrips.map((trip) => (
         <UnpaidTripRow key={trip.rentalId} trip={trip} hasCard={cards.length > 0} />
+      ))}
+
+      {unpaidFines.map((fine) => (
+        <UnpaidFineRow key={fine.id} fine={fine} hasCard={cards.length > 0} />
       ))}
 
       <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
@@ -87,6 +93,29 @@ function UnpaidTripRow({ trip, hasCard }: { trip: UnpaidTrip; hasCard: boolean }
         onPress={() => pay.mutate()}
       />
     </View>
+  );
+}
+
+function UnpaidFineRow({ fine, hasCard }: { fine: Fine; hasCard: boolean }) {
+  const queryClient = useQueryClient();
+  const pay = useMutation({
+    mutationFn: () => payFine(fine.id),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: BILLING_KEY });
+      queryClient.invalidateQueries({ queryKey: FINES_KEY });
+    },
+  });
+
+  return (
+    <FineCard fine={fine}>
+      {pay.isError && <Notice tone="danger" message={errorMessage(pay.error)} />}
+      <Button
+        title={hasCard ? `Pay ${formatSom(fine.amountTyiyn)} with the main card` : 'Add a card below to pay'}
+        disabled={!hasCard}
+        loading={pay.isPending}
+        onPress={() => pay.mutate()}
+      />
+    </FineCard>
   );
 }
 

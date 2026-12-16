@@ -6,6 +6,7 @@ import { errorMessage } from '../api/client'
 import { approveUser, blockCustomer, getCustomer, getUser, rejectUser, unblockCustomer } from '../api/endpoints'
 import { DOCUMENT_LABELS, PAYMENT_STATUS_LABELS, RENTAL_STATUS_LABELS, type CustomerDetails } from '../api/types'
 import { DocumentImage } from '../components/DocumentImage'
+import { FineForm, FinesTable } from '../components/Fines'
 import { StatusBadge } from '../components/StatusBadge'
 import { formatDate, formatDateTime, formatDuration, formatPhone, formatSom } from '../format'
 
@@ -181,6 +182,7 @@ const BLOCK_REASONS = [
 function CustomerActivity({ customer }: { customer: CustomerDetails }) {
   const queryClient = useQueryClient()
   const [blocking, setBlocking] = useState(false)
+  const [fining, setFining] = useState(false)
   const [reason, setReason] = useState('')
 
   const onDone = (updated: CustomerDetails) => {
@@ -316,6 +318,18 @@ function CustomerActivity({ customer }: { customer: CustomerDetails }) {
         </table>
       </div>
       {customer.rentals.length >= 50 && <p className="muted small">Showing the latest 50.</p>}
+
+      <div className="row between">
+        <h2>Fines</h2>
+        {!fining && (
+          <button className="btn ghost" onClick={() => setFining(true)}>
+            Issue fine…
+          </button>
+        )}
+      </div>
+      {fining && <FineForm userId={customer.id} onDone={() => setFining(false)} />}
+      {(customer.fines.length > 0 || fining) && <FinesTable fines={customer.fines} showCustomer={false} />}
+      {customer.fines.length === 0 && !fining && <p className="muted">No fines.</p>}
 
       <h2>Cards</h2>
       {customer.cards.length === 0 ? (

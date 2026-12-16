@@ -69,6 +69,15 @@ export function useLiveUpdates(enabled: boolean) {
       queryClient.invalidateQueries({ queryKey: ['payments'] })
       queryClient.invalidateQueries({ queryKey: ['fleet'] }) // who has which car
     })
+    hub.on('fineChanged', (event: { fineId: string; userId: string }) => {
+      queryClient.invalidateQueries({ queryKey: ['fines'] })
+      queryClient.invalidateQueries({ queryKey: ['customers'] })
+      queryClient.invalidateQueries({ queryKey: ['customer', event.userId] })
+      queryClient.invalidateQueries({ queryKey: ['damage'] })
+      queryClient.invalidateQueries({ queryKey: ['report'] })
+      queryClient.invalidateQueries({ queryKey: ['payments'] })
+    })
+    hub.on('damageChanged', () => queryClient.invalidateQueries({ queryKey: ['damage'] }))
     hub.on('accountChanged', (event: { userId: string }) => {
       queryClient.invalidateQueries({ queryKey: ['users'] })
       queryClient.invalidateQueries({ queryKey: ['user', event.userId] })

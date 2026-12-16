@@ -218,6 +218,8 @@ export interface AdminPayment {
   cardLabel: string | null
   error: string | null
   note: string | null
+  /** Set for the charge or refund of a fine (those have no rental). */
+  fineId: string | null
 }
 // ---- Rental detail ----
 
@@ -298,6 +300,7 @@ export interface CustomerStats {
   distanceKm: number
   firstTripAt: string | null
   lastTripAt: string | null
+  finesPaidTyiyn: number
 }
 
 export interface CustomerCard {
@@ -323,6 +326,7 @@ export interface CustomerDetails {
   stats: CustomerStats
   cards: CustomerCard[]
   rentals: AdminRental[]
+  fines: AdminFine[]
 }
 
 // ---- Reports ----
@@ -338,6 +342,8 @@ export interface ReportTotals {
   newCustomers: number
   activeCustomers: number
   utilizationPercent: number
+  /** Fines collected (charged minus refunded). Not part of revenue, which is trips only. */
+  finesTyiyn: number
 }
 
 export interface ReportDay {
@@ -377,4 +383,105 @@ export interface Report {
   tripStartsByHour: number[]
   classes: ReportClass[]
   cars: ReportCar[]
+}
+
+// ---- Fines ----
+
+export type FineType = 'TrafficTicket' | 'Parking' | 'Cleaning' | 'Damage' | 'LostItem' | 'Other'
+export type FineStatus = 'Unpaid' | 'Paid' | 'Cancelled'
+
+export const FINE_TYPES: { value: FineType; label: string }[] = [
+  { value: 'TrafficTicket', label: 'Traffic ticket' },
+  { value: 'Parking', label: 'Parking violation' },
+  { value: 'Cleaning', label: 'Cleaning / smoking' },
+  { value: 'Damage', label: 'Damage' },
+  { value: 'LostItem', label: 'Lost item' },
+  { value: 'Other', label: 'Other' },
+]
+
+export const FINE_TYPE_LABELS = Object.fromEntries(FINE_TYPES.map((t) => [t.value, t.label])) as Record<FineType, string>
+
+export const FINE_STATUS_LABELS: Record<FineStatus, string> = {
+  Unpaid: 'Unpaid',
+  Paid: 'Paid',
+  Cancelled: 'Cancelled',
+}
+
+export interface AdminFine {
+  id: string
+  userId: string
+  userPhone: string
+  userName: string | null
+  rentalId: string | null
+  carPlate: string | null
+  carModel: string | null
+  damageReportId: string | null
+  type: FineType
+  amountTyiyn: number
+  description: string
+  status: FineStatus
+  issuedAt: string
+  paidAt: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+}
+
+export interface IssueFine {
+  userId: string
+  type: FineType
+  amountTyiyn: number
+  description: string
+  rentalId?: string | null
+  damageReportId?: string | null
+}
+
+// ---- Damage ----
+
+export type DamageArea = 'Front' | 'Rear' | 'LeftSide' | 'RightSide' | 'Roof' | 'Wheels' | 'Glass' | 'Interior' | 'Other'
+export type DamageStatus = 'New' | 'Confirmed' | 'Dismissed' | 'Repaired'
+
+export const DAMAGE_AREA_LABELS: Record<DamageArea, string> = {
+  Front: 'Front',
+  Rear: 'Rear',
+  LeftSide: 'Left side',
+  RightSide: 'Right side',
+  Roof: 'Roof',
+  Wheels: 'Wheels',
+  Glass: 'Glass',
+  Interior: 'Inside',
+  Other: 'Other',
+}
+
+export const DAMAGE_STATUS_LABELS: Record<DamageStatus, string> = {
+  New: 'New',
+  Confirmed: 'Confirmed',
+  Dismissed: 'Dismissed',
+  Repaired: 'Repaired',
+}
+
+export interface AdminDamage {
+  id: string
+  carId: string
+  carPlate: string
+  carModel: string
+  area: DamageArea
+  description: string
+  status: DamageStatus
+  foundAtInspection: boolean
+  reporterId: string
+  reporterPhone: string
+  reporterName: string | null
+  rentalId: string | null
+  createdAt: string
+  photoCount: number
+}
+
+export interface AdminDamageDetail {
+  report: AdminDamage
+  photoIds: string[]
+  reviewNote: string | null
+  reviewedAt: string | null
+  likelyResponsible: AdminRental | null
+  otherOpenDamage: AdminDamage[]
+  fines: AdminFine[]
 }

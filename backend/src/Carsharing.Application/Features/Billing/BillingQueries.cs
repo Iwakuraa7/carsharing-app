@@ -1,7 +1,9 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Common.Exceptions;
 using Carsharing.Application.Common.Settings;
+using Carsharing.Application.Features.Fines;
 using Carsharing.Application.Features.Rentals;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
 using MediatR;
@@ -12,8 +14,14 @@ namespace Carsharing.Application.Features.Billing;
 
 public record UnpaidTripDto(Guid RentalId, DateTime EndedAt, string CarModel, string CarPlate, long TotalTyiyn, long DueTyiyn);
 
-/// <summary>Everything the Payment screen shows: cards, debts and the deposit amount.</summary>
-public record BillingDto(List<PaymentCardDto> Cards, List<UnpaidTripDto> UnpaidTrips, long AmountDueTyiyn, long DepositTyiyn);
+/// <summary>Everything the Payment screen shows: cards, debts (trips and fines) and the deposit amount.</summary>
+/// <param name="AmountDueTyiyn">Everything owed: unpaid trips and unpaid fines.</param>
+public record BillingDto(
+    List<PaymentCardDto> Cards,
+    List<UnpaidTripDto> UnpaidTrips,
+    long AmountDueTyiyn,
+    long DepositTyiyn,
+    List<FineDto> UnpaidFines);
 
 public record GetBillingQuery : IRequest<BillingDto>;
 
@@ -44,11 +52,14 @@ public class GetBillingHandler(
                 $"{x.Car.Make} {x.Car.Model}", x.Car.PlateNumber, x.Rental.TotalPriceTyiyn, x.Rental.AmountDueTyiyn))
             .ToList();
 
+        var fines = await FineDto.LoadAsync(db, db.Fines.Where(f => f.UserId == userId && f.Status == FineStatus.Unpaid), ct);
+
         return new BillingDto(
             cards.Select(c => PaymentCardDto.From(c, now)).ToList(),
             trips,
-            trips.Sum(t => t.DueTyiyn),
-            settings.Value.DepositTyiyn);
+            trips.Sum(t => t.DueTyiyn) + fines.Sum(f => f.AmountTyiyn),
+            settings.Value.DepositTyiyn,
+            fines);
     }
 }
 

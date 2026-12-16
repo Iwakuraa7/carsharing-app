@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { signOut } from '@/api/auth';
 import { useSession } from '@/auth/session';
+import { FinesSection } from '@/components/fines-section';
 import { PaymentSection } from '@/components/payment-section';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ export default function AccountScreen() {
         <Row label="Status" value="Verified driver" />
       </View>
       <PaymentSection />
+      <FinesSection />
       <View style={{ paddingBottom: BottomTabInset }}>
         <Button variant="secondary" title="Sign out" onPress={signOut} />
       </View>

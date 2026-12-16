@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
 import { errorMessage } from '../api/client'
-import { endRental, getRental, refundRental, retryRentalCharge } from '../api/endpoints'
+import { endRental, getFines, getRental, refundRental, retryRentalCharge } from '../api/endpoints'
 import {
   CANCELLATION_LABELS,
   PAYMENT_KIND_LABELS,
@@ -12,6 +13,7 @@ import {
   type AdminRentalDetail,
   type RentalActor,
 } from '../api/types'
+import { FineForm, FinesTable } from '../components/Fines'
 import { formatDateTime, formatDuration, formatPhone, formatSom } from '../format'
 
 const ACTOR_LABELS: Record<RentalActor, string> = {
@@ -201,7 +203,34 @@ export function RentalDetailPage() {
 
       <h2>Payments</h2>
       <Payments detail={d} />
+
+      {!active && <RentalFines rentalId={r.id} userId={r.userId} />}
     </div>
+  )
+}
+
+/** Fines for this trip (a camera ticket, a dirty car…), and issuing a new one. */
+function RentalFines({ rentalId, userId }: { rentalId: string; userId: string }) {
+  const [fining, setFining] = useState(false)
+  const fines = useQuery({
+    queryKey: ['fines', 'user', userId],
+    queryFn: () => getFines({ userId, page: 1, pageSize: 100 }),
+  })
+  const forTrip = fines.data?.items.filter((f) => f.rentalId === rentalId) ?? []
+
+  return (
+    <>
+      <div className="row between">
+        <h2>Fines</h2>
+        {!fining && (
+          <button className="btn ghost" onClick={() => setFining(true)}>
+            Issue fine for this trip…
+          </button>
+        )}
+      </div>
+      {fining && <FineForm userId={userId} rentalId={rentalId} onDone={() => setFining(false)} />}
+      {forTrip.length > 0 ? <FinesTable fines={forTrip} showCustomer={false} /> : !fining && <p className="muted">No fines for this trip.</p>}
+    </>
   )
 }
 

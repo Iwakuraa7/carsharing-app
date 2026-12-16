@@ -52,6 +52,20 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return parse<T>(response);
 }
 
+/**
+ * The raw response of an authenticated GET (for files such as photos), refreshing the token once on 401.
+ * Throws an ApiError when the request fails.
+ */
+export async function request(path: string): Promise<Response> {
+  let response = await send(path, {}, useSession.getState().accessToken);
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+    if (newToken) response = await send(path, {}, newToken);
+  }
+  if (!response.ok) throw new ApiError(response.status, undefined);
+  return response;
+}
+
 async function send(path: string, { method = 'GET', body }: RequestOptions, token: string | null) {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;

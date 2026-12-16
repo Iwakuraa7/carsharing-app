@@ -1,6 +1,8 @@
 using Carsharing.Application.Abstractions;
 using Carsharing.Application.Features.Live;
 using Carsharing.Domain.Cars;
+using Carsharing.Domain.Damage;
+using Carsharing.Domain.Fines;
 using Carsharing.Domain.Notifications;
 using Carsharing.Domain.Payments;
 using Carsharing.Domain.Rentals;
@@ -32,6 +34,9 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
     public DbSet<PaymentCard> PaymentCards => Set<PaymentCard>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+    public DbSet<DamageReport> DamageReports => Set<DamageReport>();
+    public DbSet<DamagePhoto> DamagePhotos => Set<DamagePhoto>();
+    public DbSet<Fine> Fines => Set<Fine>();
 
     public static TestDbContext Create() => Create(Guid.NewGuid().ToString());
 
@@ -49,6 +54,10 @@ public class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(
     {
         modelBuilder.Entity<User>().HasMany(u => u.Documents).WithOne().HasForeignKey(d => d.UserId);
         modelBuilder.Entity<UserDocument>().Property(d => d.Id).ValueGeneratedNever(); // same as AppDbContext
+        modelBuilder.Entity<DamageReport>().HasMany(x => x.Photos).WithOne().HasForeignKey(p => p.ReportId);
+        modelBuilder.Entity<DamageReport>().Ignore(x => x.IsOpen);
+        modelBuilder.Entity<DamagePhoto>().Property(x => x.Id).ValueGeneratedNever();
+        modelBuilder.Entity<Fine>().Property(x => x.Status).IsConcurrencyToken();
 
         modelBuilder.Entity<Car>(e =>
         {

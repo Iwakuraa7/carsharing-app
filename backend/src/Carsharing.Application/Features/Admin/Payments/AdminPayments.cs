@@ -22,13 +22,15 @@ public record AdminPaymentDto(
     Guid? RentalId,
     string? CardLabel,
     string? Error,
-    string? Note);
+    string? Note,
+    Guid? FineId = null);
 
 // ---- The ledger ----
 
 /// <param name="RentalId">Only the payments of one rental.</param>
 /// <param name="FailedOnly">Only refused calls, to spot card problems.</param>
-public record GetPaymentsQuery(Guid? RentalId = null, bool FailedOnly = false, int Page = 1, int PageSize = 50)
+/// <param name="FineId">Only the payments of one fine.</param>
+public record GetPaymentsQuery(Guid? RentalId = null, bool FailedOnly = false, int Page = 1, int PageSize = 50, Guid? FineId = null)
     : IRequest<PagedResult<AdminPaymentDto>>;
 
 public class GetPaymentsValidator : AbstractValidator<GetPaymentsQuery>
@@ -46,6 +48,7 @@ public class GetPaymentsHandler(IApplicationDbContext db) : IRequestHandler<GetP
     {
         var query = db.Payments.AsNoTracking();
         if (request.RentalId is { } rentalId) query = query.Where(p => p.RentalId == rentalId);
+        if (request.FineId is { } fineId) query = query.Where(p => p.FineId == fineId);
         if (request.FailedOnly) query = query.Where(p => !p.Succeeded);
 
         var total = await query.CountAsync(ct);
@@ -64,7 +67,7 @@ public class GetPaymentsHandler(IApplicationDbContext db) : IRequestHandler<GetP
             .Select(x => new AdminPaymentDto(
                 x.Payment.Id, x.Payment.CreatedAt, x.Payment.Kind, x.Payment.Succeeded, x.Payment.AmountTyiyn,
                 x.User.Id, x.User.PhoneNumber, x.User.FullName, x.Payment.RentalId,
-                x.Card?.Label, x.Payment.Error, x.Payment.Note))
+                x.Card?.Label, x.Payment.Error, x.Payment.Note, x.Payment.FineId))
             .ToList();
 
         return new PagedResult<AdminPaymentDto>(items, request.Page, request.PageSize, total);

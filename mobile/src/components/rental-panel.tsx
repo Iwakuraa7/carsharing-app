@@ -18,10 +18,12 @@ type RentalPanelProps = {
   busy: RentalAction | null;
   error: string | null;
   onAction(action: RentalAction): void;
+  /** Opens the damage report for this rental. */
+  onReportDamage(): void;
 };
 
 /** Bottom sheet for the rental in progress: what's happening, what it costs, what to do next. */
-export function RentalPanel({ rental, receivedAt, busy, error, onAction }: RentalPanelProps) {
+export function RentalPanel({ rental, receivedAt, busy, error, onAction, onReportDamage }: RentalPanelProps) {
   const theme = useTheme();
   const now = useNow();
   const live = liveRental(rental, receivedAt, now);
@@ -80,11 +82,12 @@ export function RentalPanel({ rental, receivedAt, busy, error, onAction }: Renta
             />
           )}
           <ThemedText type="small" themeColor="textSecondary">
-            The doors are open. Walk around the car and look for damage or dirt. If something is wrong,
-            cancel — you won&apos;t pay for the free inspection.
+            The doors are open. Walk around the car and look for damage or dirt. Report anything you find so
+            you aren&apos;t blamed for it. If the car isn&apos;t fit to drive, cancel — the free inspection costs nothing.
           </ThemedText>
           {error && <Notice tone="danger" message={error} />}
           {button('drive', 'Start the trip')}
+          <Button title="Report damage" variant="secondary" disabled={busy !== null} onPress={onReportDamage} />
           {button('cancel', 'Cancel — something is wrong', 'ghost')}
         </>
       )}
@@ -103,6 +106,7 @@ export function RentalPanel({ rental, receivedAt, busy, error, onAction }: Renta
           {error && <Notice tone="danger" message={error} />}
           {rental.status === 'Driving' ? button('park', 'Park (pause)', 'secondary') : button('drive', 'Continue driving')}
           {button('finish', 'End trip', rental.status === 'Driving' ? 'primary' : 'secondary')}
+          <Button title="Report damage or an accident" variant="ghost" disabled={busy !== null} onPress={onReportDamage} />
         </>
       )}
     </View>
